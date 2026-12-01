@@ -68,7 +68,7 @@ function renderDetail(ctx: CanvasRenderingContext2D, base: ImageData, time: numb
   }
 }
 
-/** 히어로 왼쪽 메모 캐릭터: 처음 한 번 움직이고, 누르면 다시 움직인다. 동작 줄이기면 정지 이미지만 보여 준다 */
+/** 히어로 왼쪽 메모 캐릭터: 처음 한 번 움직이고, 그 뒤 6~8초마다 다시 움직인다. 누르면 바로 다시 움직인다. 동작 줄이기면 정지 이미지만 보여 준다 */
 export function HeroMemo() {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const photoRef = useRef<HTMLImageElement>(null)
@@ -85,7 +85,8 @@ export function HeroMemo() {
     if (!button || !photo || !canvas || !ctx) return
     const preferences = matchMedia('(prefers-reduced-motion: reduce)')
     // 프레임 루프 상태: 린트(렌더 후 변수 재할당 경고) 때문에 변수 대신 객체 속성에 둔다
-    const loop = { base: null as ImageData | null, frame: 0, alive: true }
+    // visible: 화면에 보이는지(IntersectionObserver), timer: 다음 자동 재생 예약
+    const loop = { base: null as ImageData | null, frame: 0, alive: true, visible: true, timer: 0 }
 
     function stop() {
       cancelAnimationFrame(loop.frame)
@@ -105,13 +106,29 @@ export function HeroMemo() {
       }
       loop.frame = requestAnimationFrame(tick)
     }
+    // 주기 재생: 6~8초 사이 무작위 간격으로 다시 움직인다(일정하면 기계처럼 보여서). 안 보이거나 다른 탭이면 건너뛴다
+    function schedule() {
+      window.clearTimeout(loop.timer)
+      if (!loop.base || preferences.matches) return
+      loop.timer = window.setTimeout(() => {
+        if (loop.visible && !document.hidden) play()
+        schedule()
+      }, 6000 + Math.random() * 2000)
+    }
+    function replay() {
+      play()
+      schedule()
+    }
     function syncMotion() {
       const off = preferences.matches || !loop.base
       setDisabled(off)
       if (off) stop()
+      schedule()
     }
 
-    button.addEventListener('click', play)
+    const io = new IntersectionObserver(([entry]) => (loop.visible = entry.isIntersecting))
+    io.observe(button)
+    button.addEventListener('click', replay)
     preferences.addEventListener('change', syncMotion)
     photo
       .decode()
@@ -120,14 +137,16 @@ export function HeroMemo() {
         ctx.drawImage(photo, 0, 0)
         loop.base = ctx.getImageData(0, 0, canvas.width, canvas.height)
         syncMotion()
-        play()
+        replay()
       })
       .catch(stop)
 
     return () => {
       loop.alive = false
       cancelAnimationFrame(loop.frame)
-      button.removeEventListener('click', play)
+      window.clearTimeout(loop.timer)
+      io.disconnect()
+      button.removeEventListener('click', replay)
       preferences.removeEventListener('change', syncMotion)
     }
   }, [])

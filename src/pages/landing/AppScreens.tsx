@@ -1,5 +1,4 @@
 import { motion } from 'motion/react'
-import feedback from '../../assets/landing/feedback.webp'
 import text from '../../assets/landing/text.webp'
 import video from '../../assets/landing/video.webp'
 
@@ -50,15 +49,6 @@ export function VideoScreen() {
   return (
     <div className={frame} style={glow('rgba(139,123,255,0.16)', 'rgba(49,130,246,0.14)')}>
       <Window src={video} alt="화상 면접 화면: 이력서 기반 질문, AI 면접관, 내 카메라, 마이크·카메라 조작" className="top-[9%] left-1/2 w-[88%] -translate-x-1/2" />
-    </div>
-  )
-}
-
-/** 04 · 답변 피드백: 점수 · 좋았던 점 · 고칠 점 · 더 나은 답 */
-export function FeedbackScreen() {
-  return (
-    <div className={frame} style={glow('rgba(255,181,71,0.14)', 'rgba(49,130,246,0.14)')}>
-      <Window src={feedback} alt="답변 피드백 화면: 점수, 좋았던 점, 고칠 점, 이렇게 바꿔 보면 좋은 점" className="top-[10%] left-[6%] w-[112%]" />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import jobs from '../assets/icons/jobs.webp'
 import reward from '../assets/icons/reward.webp'
@@ -69,12 +69,16 @@ export default function ServiceHome() {
             <HeroMemo />
           </div>
           <div>
+            {/* 제목 두 줄 → 설명 순서로 0.12초씩 아래에서 올라오며 나타난다 (동작 줄이기면 바로) */}
             <h1 className="text-[32px] leading-[1.25] font-extrabold tracking-[-0.05em] text-paper sm:text-[40px] lg:text-[44px]">
-              혼자 하던 면접 준비,
-              <br />
-              이제 <span className="bg-gradient-to-r from-[#5a9bf7] to-[#5b86dc] bg-clip-text text-transparent">PrePair</span>와 함께
+              <Line i={0}>혼자 하던 면접 준비,</Line>
+              <Line i={1}>
+                이제 <span className="text-toss">PrePair</span>와 함께
+              </Line>
             </h1>
-            <p className="mt-4 text-[16px] leading-[1.6] break-keep text-mute">내 직무에 맞춘 질문으로, 나만의 AI 면접 파트너와 연습해요</p>
+            <Line i={2} as="p" className="mt-4 text-[16px] leading-[1.6] break-keep text-mute">
+              내 직무에 맞춘 질문으로, 나만의 AI 면접 파트너와 연습해요.
+            </Line>
           </div>
         </section>
 
@@ -191,5 +195,21 @@ function PostCard({ post }: { post: JobPost }) {
       </div>
       <p className={`mt-3 text-[12px] ${left !== null && left <= 7 ? 'text-toss' : 'text-mute'}`}>{left === null ? '상시' : `D-${left}`}</p>
     </a>
+  )
+}
+
+/** 히어로 글자 한 줄: i번째 순서로 살짝 늦게 나타난다 */
+function Line({ i, as = 'span', className = 'block', children }: { i: number; as?: 'span' | 'p'; className?: string; children: ReactNode }) {
+  const reduce = useReducedMotion()
+  const Tag = as === 'p' ? motion.p : motion.span
+  return (
+    <Tag
+      className={className}
+      initial={reduce ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay: 0.15 + i * 0.12, ease: EASE }}
+    >
+      {children}
+    </Tag>
   )
 }

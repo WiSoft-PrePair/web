@@ -11,7 +11,7 @@ import appText from '../../assets/landing-app-text.webp'
  *  동작 줄이기면 마지막 장면을 바로 보여 준다 */
 const QUESTION = '백그라운드 작업을 등록했지만 실행 결과가 나오지 않았던 경험을 말해 주세요. 등록, 전달, 실행, 결과 저장 중 어느 단계에서 멈췄는지 어떻게 확인했나요?'
 
-/** 카드 폭에 비례하는 크기 (기준: 데스크톱 카드 폭 655px). min은 좁은 화면에서의 최소값. MockCards와 같은 방식 */
+/** 카드 폭에 비례하는 크기 (기준: 데스크톱 카드 폭 655px). min은 좁은 화면에서의 최소값 */
 const cq = (px: number, min = 0) => `max(${min}px, ${(px / 6.55).toFixed(3)}cqw)`
 
 // 단계와 시작 시각(ms)
