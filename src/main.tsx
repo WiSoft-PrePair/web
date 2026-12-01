@@ -1,7 +1,7 @@
 import { MotionConfig } from 'motion/react'
 import { type ComponentType, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import './index.css'
 import RequireAuth from './components/RequireAuth'
 
@@ -18,14 +18,24 @@ const router = createBrowserRouter([
   { path: '/signup', lazy: page(() => import('./pages/Signup')) },
   { path: '/password-reset', lazy: page(() => import('./pages/ResetPassword')) },
   { path: '/auth/kakao/callback', lazy: page(() => import('./pages/KakaoCallback')) },
+  { path: '/privacy', lazy: page(() => import('./pages/Policy')) },
+  { path: '/terms', lazy: page(() => import('./pages/Policy')) },
   {
     element: <RequireAuth />,
     children: [
       { path: '/app', lazy: page(() => import('./pages/ServiceHome')) },
-      { path: '/app/answer', lazy: page(() => import('./pages/AnswerList')) },
-      { path: '/app/answer/:id', lazy: page(() => import('./pages/TextAnswer')) },
-      { path: '/app/interview', lazy: page(() => import('./pages/InterviewList')) },
-      { path: '/app/interview/new', lazy: page(() => import('./pages/MockInterview')) },
+      {
+        // 텍스트 면접: 사이드바(목록)는 그대로 두고 오른쪽만 바뀐다
+        path: '/app/answer',
+        lazy: page(() => import('./pages/AnswerList')),
+        children: [
+          { index: true, lazy: page(() => import('./pages/AnswerList').then((m) => ({ default: m.AnswerHome }))) },
+          { path: ':id', lazy: page(() => import('./pages/TextAnswer')) },
+        ],
+      },
+      { path: '/app/interview', element: <Navigate to="/app/interview/new" replace /> },
+      { path: '/app/interview/new', lazy: page(() => import('./pages/InterviewStart')) },
+      { path: '/app/interview/session', lazy: page(() => import('./pages/InterviewSetup')) },
       { path: '/app/me', lazy: page(() => import('./pages/MyPage')) },
     ],
   },

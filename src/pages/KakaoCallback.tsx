@@ -129,7 +129,7 @@ function Settings({ data, onDone }: { data: NewMember; onDone: (j: Joined) => vo
         </div>
         <div className="pt-4 text-center">
           <h2 className="text-[22px] font-bold leading-snug text-paper">어떤 직무를 준비하고 있나요?</h2>
-          <p className="mt-2 text-[14px] text-mute">고른 직무에 맞는 질문을 매일 하나씩 드려요.</p>
+          <p className="mt-2 text-[14px] text-mute">고른 직무에 맞춰 질문을 골라 드려요.</p>
           <div className="mt-10">
             <JobPicker value={job} onChange={setJob} />
           </div>

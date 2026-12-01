@@ -234,7 +234,7 @@ export default function Signup() {
             <form onSubmit={onSubmit} className="mt-10 space-y-6">
               <div className="text-center">
                 <h2 className="text-[22px] font-bold leading-snug text-paper">어떤 직무를 준비하고 있나요?</h2>
-                <p className="mt-2 text-[14px] text-mute">고른 직무에 맞는 질문을 매일 하나씩 드려요.</p>
+                <p className="mt-2 text-[14px] text-mute">고른 직무에 맞춰 질문을 골라 드려요.</p>
                 <div className="mt-10">
                   <JobPicker value={job} onChange={setJob} />
                 </div>
@@ -244,6 +244,18 @@ export default function Signup() {
                 <button type="submit" disabled={!canSubmit || busy === 'submit'} className={tossButton}>
                   {busy === 'submit' ? '가입하는 중…' : '가입하기'}
                 </button>
+                {/* 동의 안내: 버튼 아래 작게. 링크도 같은 연한 글씨, 올리면 진해짐 */}
+                <p className="mt-4 text-center text-[12px] text-mute">
+                  가입하면{' '}
+                  <a href="/terms" target="_blank" rel="noopener" className="transition-colors hover:text-paper">
+                    이용약관
+                  </a>
+                  과{' '}
+                  <a href="/privacy" target="_blank" rel="noopener" className="transition-colors hover:text-paper">
+                    개인정보처리방침
+                  </a>
+                  에 동의하게 돼요.
+                </p>
                 {submitError && (
                   <p role="alert" className="mt-3 text-center text-[13px] text-[#f04452]">
                     {submitError}

@@ -1,10 +1,9 @@
-import { animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
+import { AnimatePresence, animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import logoMark from '../../assets/brand/logo-mark.webp'
 
 /**
  * 랜딩 'HOW IT WORKS'에 쓰는 서비스 장면 목업. 화면에 들어오면 스스로 움직인다.
- * 실제 기능을 근거로 만든다: 직무 맞춤 질문 알림(매일·매주, 오전 8시), 텍스트·화상 면접(AI 면접관 음성),
+ * 실제 기능을 근거로 만든다: 직무 맞춤 질문 받기(분류 선택, 하루 3개), 텍스트·화상 면접(AI 면접관 음성),
  * 답변별 점수·피드백(잘한 점/부족한 점/개선 방향)과 기록.
  * 카드 안에서만 색을 쓴다: 브랜드 라임 + 보조색(보라·하늘·주황).
  */
@@ -55,10 +54,10 @@ function Glow({ color, className, delay = 0 }: { color: string; className: strin
   )
 }
 
-/* ───────── 01 · 직무 맞춤 질문 알림 ───────── */
+/* ───────── 01 · 직무 맞춤 질문 받기 ───────── */
 
 // 개발 직무 대상: 희망 직무 칸이 여러 개발 직무를 번갈아 보여 준다
-const JOBS = ['백엔드 개발자', '프론트엔드 개발자', 'iOS 개발자', 'AI/ML 엔지니어', 'DevOps 엔지니어']
+const JOBS = ['백엔드 개발자', '프론트엔드 개발자', '풀스택 개발자', 'AI 엔지니어', 'DevOps 엔지니어', '보안 엔지니어']
 const HOLD = 18 // 다 쓴 뒤 머무는 틱 수
 
 /** 틱 수로부터 현재 입력 중인 글자를 계산 (쓰기 → 머물기 → 지우기 → 다음 직무) */
@@ -73,90 +72,153 @@ function typed(t: number) {
   return word.slice(0, Math.max(0, n))
 }
 
+// 앱 질문 받기 화면의 예시 데이터 (AnswerList의 받은 질문 목록 · 분류 메뉴)
+const LIST = [
+  { tag: '문제 해결', q: '로그만으로 장애 원인을 찾았던 경험은?' },
+  { tag: '협업', q: '의견이 다를 때 어떻게 결론을 냈나요?' },
+  { tag: 'AI 활용', q: 'AI 코드를 반영하기 전에 무엇을 확인하나요?' },
+]
+const MENU = [
+  { name: '기술 이해', desc: '알고 있는 개념을 내 말로 설명해요.' },
+  { name: '문제 해결', desc: '이런 상황이라면 어떻게 풀지 답해요.' },
+  { name: '협업', desc: '함께 일하는 방식을 돌아봐요.' },
+  { name: 'AI 활용', desc: 'AI를 어떻게 쓰고 검증하는지 말해요.' },
+]
+const RISE = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }
+
+/** 휴대폰 안 앱 '질문 받기' 흐름 축소: 받은 질문 목록 → 분류 메뉴 → 기술 이해 선택 → 질문 시트. 한 번만 재생한다. 오른쪽은 질문 설정 카드 */
 export function QuestionMock() {
   const [ref, active] = useActive<HTMLDivElement>()
-  const [rang, setRang] = useState(false)
+  const reduced = useReducedMotion()
+  const [timed, setStep] = useState(0) // 0 목록 · 1 메뉴 · 2 항목 눌림 · 3 시트
+  const step = reduced ? 3 : timed // 동작 줄이기면 마지막 장면 고정
   const t = useTicker(active, 90)
 
-  // 들어오고 잠시 뒤 7:59 → 8:00, 그와 함께 알림 도착
   useEffect(() => {
-    if (!active) return
-    const id = window.setTimeout(() => setRang(true), 900)
-    return () => window.clearTimeout(id)
-  }, [active])
+    if (!active || reduced) return
+    const ids = [800, 1600, 2000].map((ms, k) => window.setTimeout(() => setStep(k + 1), ms))
+    return () => ids.forEach(window.clearTimeout)
+  }, [active, reduced])
 
   const settings = [
-    { label: '알림 채널', value: '이메일 · 카카오톡' },
     { label: '희망 직무', value: null },
-    { label: '발송 주기', value: '매일 · 매주' },
-    { label: '발송 시간', value: '08:00 AM' },
+    { label: '분류', value: '기술 이해' },
+    { label: '하루', value: '3개까지' },
   ]
+  const BTN = cq(32, 20)
 
   return (
-    // 밝은 카드 (랜딩 밝은 톤): 휴대폰만 어둡게, 강조는 토스 파랑
+    // 밝은 카드 (랜딩 밝은 톤): 휴대폰 틀만 검게, 화면은 앱처럼 밝게
     <div ref={ref} className={`${frame} bg-[#f4f7fb]`}>
       <Glow color="rgba(49,130,246,0.16)" className="-bottom-[30%] -left-[10%] h-[90%] w-[60%]" />
       <Glow color="rgba(139,123,255,0.14)" className="-top-[30%] right-[-10%] h-[90%] w-[60%]" delay={2} />
 
       {/* 휴대폰: 왼쪽, 카드 아래로 잘려 나간다 */}
       <div
-        className="absolute top-[9%] left-[8%] aspect-[9/19] w-[38%] overflow-hidden border-[#2b2b2b] bg-[linear-gradient(180deg,#232323,#0e0e0e)] text-white shadow-[0_24px_60px_-24px_rgba(16,24,40,0.45)]"
+        className="absolute top-[9%] left-[8%] aspect-[9/19] w-[38%] overflow-hidden border-[#2b2b2b] bg-white text-[#111] shadow-[0_24px_60px_-24px_rgba(16,24,40,0.45)]"
         style={{ borderWidth: cq(6, 4), borderRadius: cq(40, 22) }}
       >
-        {/* 알림이 오면 화면이 켜지듯 밝아진다 */}
-        <motion.div
-          aria-hidden
-          className="absolute inset-0 bg-[radial-gradient(90%_60%_at_50%_0%,rgba(49,130,246,0.45),rgba(139,123,255,0.14)_60%,transparent)]"
-          initial={{ opacity: 0.25 }}
-          animate={{ opacity: rang ? 1 : 0.25 }}
-          transition={{ duration: 1.2, ease: EASE }}
-        />
         <div className="relative mx-auto w-[30%] rounded-full bg-black" style={{ marginTop: cq(10.3, 6), height: cq(17.2, 10) }} />
-        <p className="relative text-center text-white/70" style={{ marginTop: cq(13.8, 6), fontSize: cq(10.3, 8) }}>
-          11월 5일 수요일
+
+        {/* 장면1: 받은 질문 목록 */}
+        <p className="relative font-semibold" style={{ margin: `${cq(14, 7)} ${cq(14, 8)} 0`, fontSize: cq(12, 9) }}>
+          텍스트 면접
         </p>
-        <div className="relative overflow-hidden text-center font-display leading-none font-semibold tracking-tight" style={{ fontSize: cq(55, 26), height: '1em' }}>
-          <motion.div animate={{ y: rang ? '-1em' : '0em' }} transition={{ duration: 0.6, ease: EASE }}>
-            <p style={{ height: '1em' }}>7:59</p>
-            <p style={{ height: '1em' }}>8:00</p>
-          </motion.div>
+        <ul className="relative" style={{ margin: `${cq(6, 3)} ${cq(14, 8)} 0` }}>
+          {LIST.map((r) => (
+            <li key={r.q} className="flex items-center border-b border-[#e3e7ec]" style={{ gap: cq(7, 4), padding: `${cq(9, 5)} 0` }}>
+              <span className="shrink-0 rounded-full font-semibold" style={{ padding: `${cq(2, 1)} ${cq(7, 4)}`, fontSize: cq(8.5, 6.5), color: TOSS, background: 'rgba(49,130,246,0.1)' }}>
+                {r.tag}
+              </span>
+              <span className="min-w-0 truncate text-[#333d4b]" style={{ fontSize: cq(9.5, 7.5) }}>
+                {r.q}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div
+          className="absolute grid place-items-center rounded-xl font-semibold text-white shadow-[0_10px_24px_-10px_rgba(49,130,246,0.6)]"
+          style={{ left: cq(14, 8), right: cq(14, 8), bottom: cq(14, 8), height: BTN, fontSize: cq(11, 8), background: TOSS }}
+        >
+          새 질문 받기
         </div>
 
-        <div className="relative" style={{ margin: `${cq(44, 14)} ${cq(16, 8)} 0` }}>
+        {/* 장면2: 버튼 위로 펼쳐지는 분류 메뉴. 항목을 누르면 닫힌다 */}
+        <AnimatePresence>
+          {(step === 1 || step === 2) && (
+            <motion.div
+              className="absolute origin-bottom rounded-2xl bg-white"
+              style={{ left: cq(10, 6), right: cq(10, 6), bottom: `calc(${cq(14, 8)} + ${BTN} + ${cq(6, 3)})`, padding: cq(5, 3), boxShadow: '0 16px 40px -12px rgba(16,24,40,0.35)' }}
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.14, ease: 'easeIn' } }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            >
+              <div className="flex items-center justify-between border-b border-[#e3e7ec]" style={{ margin: `0 ${cq(8, 4)} ${cq(3, 1)}`, padding: `${cq(7, 4)} 0` }}>
+                <p className="leading-none font-medium text-[#333d4b]" style={{ fontSize: cq(10, 7.5) }}>
+                  어떤 질문을 받을까요?
+                </p>
+                <span className="leading-none text-[#6b7684]" style={{ fontSize: cq(9, 7) }}>
+                  3회 남음
+                </span>
+              </div>
+              {MENU.map((m, i) => (
+                <div
+                  key={m.name}
+                  className="rounded-xl transition-colors duration-150"
+                  style={{ padding: `${cq(6, 3)} ${cq(8, 4)}`, background: i === 0 && step === 2 ? '#f2f4f6' : 'transparent' }}
+                >
+                  <p className="leading-tight font-medium text-[#333d4b]" style={{ fontSize: cq(11, 8) }}>
+                    {m.name}
+                  </p>
+                  <p className="leading-tight text-[#6b7684]" style={{ fontSize: cq(9, 7), marginTop: cq(1, 0) }}>
+                    {m.desc}
+                  </p>
+                </div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* 장면3: 뒤를 덮고 아래에서 올라오는 질문 시트 */}
+        <motion.div aria-hidden className="pointer-events-none absolute inset-0 bg-black/35" initial={false} animate={{ opacity: step === 3 ? 1 : 0 }} transition={{ duration: 0.3 }} />
+        <motion.div
+          className="absolute inset-x-0 bottom-0 bg-white text-center"
+          style={{ padding: `${cq(8, 5)} ${cq(14, 8)} ${cq(16, 9)}`, borderRadius: `${cq(18, 10)} ${cq(18, 10)} 0 0`, boxShadow: '0 -8px 30px -10px rgba(16,24,40,0.3)' }}
+          initial={false}
+          animate={{ y: step === 3 ? '0%' : '105%' }}
+          transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+        >
+          <div className="mx-auto rounded-full bg-[#d1d6db]" style={{ width: cq(28, 16), height: 3 }} />
           <motion.div
-            className="absolute inset-x-[6%] h-full rounded-2xl bg-white/[0.06]"
-            style={{ bottom: `calc(-1 * ${cq(6.9, 4)})` }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: rang ? 1 : 0 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-          />
-          <motion.div
-            initial={{ opacity: 0, y: -24, scale: 0.92 }}
-            animate={rang ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: -24, scale: 0.92 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.25 }}
-            className="relative bg-white/[0.14] backdrop-blur-md"
-            style={{ padding: `${cq(15, 8)} ${cq(15, 8)} ${cq(16, 9)}`, borderRadius: cq(15.5, 10) }}
+            className="flex flex-col items-center"
+            style={{ marginTop: cq(12, 6) }}
+            initial={false}
+            animate={step === 3 ? 'show' : 'hidden'}
+            variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.15 } } }}
           >
-            <div className="flex items-center" style={{ gap: cq(6.9, 4) }}>
-              {/* 앱 아이콘: 흰 칸 안 로고 마크 */}
-              <span className="grid place-items-center bg-white" style={{ width: cq(24.1, 14), height: cq(24.1, 14), borderRadius: cq(6.9, 4) }}>
-                <img src={logoMark} alt="" style={{ width: '72%', height: '72%' }} />
+            <motion.p variants={RISE} className="text-[#6b7684]" style={{ fontSize: cq(10, 7.5) }}>
+              질문을 골라 왔어요.
+            </motion.p>
+            <motion.span variants={RISE} className="rounded-full font-semibold" style={{ marginTop: cq(8, 4), padding: `${cq(2, 1)} ${cq(8, 4)}`, fontSize: cq(9, 7), color: TOSS, background: 'rgba(49,130,246,0.1)' }}>
+              기술 이해
+            </motion.span>
+            <motion.p variants={RISE} className="font-bold tracking-tight text-balance text-[#111]" style={{ marginTop: cq(7, 4), fontSize: cq(13, 9.5), lineHeight: 1.5 }}>
+              JPA 영속성 컨텍스트가 주는 이점과 함정은?
+            </motion.p>
+            <motion.p variants={RISE} className="text-[#6b7684]" style={{ marginTop: cq(12, 6), fontSize: cq(9, 7) }}>
+              오늘 2번 더 받을 수 있어요.
+            </motion.p>
+            <motion.div variants={RISE} className="grid w-full grid-cols-[1fr_2fr]" style={{ marginTop: cq(7, 4), gap: cq(6, 3) }}>
+              <span className="grid place-items-center rounded-xl bg-[#f2f4f6] font-semibold text-[#4e5968]" style={{ height: cq(34, 22), fontSize: cq(10.5, 8) }}>
+                나중에
               </span>
-              <span className="font-semibold" style={{ fontSize: cq(12, 9) }}>
-                PrePair
+              <span className="grid place-items-center rounded-xl font-semibold text-white" style={{ height: cq(34, 22), fontSize: cq(10.5, 8), background: TOSS }}>
+                지금 답하기
               </span>
-              <span className="ml-auto text-white/60" style={{ fontSize: cq(10.3, 8) }}>
-                지금
-              </span>
-            </div>
-            <p className="font-semibold" style={{ marginTop: cq(10, 5), fontSize: cq(12, 9) }}>
-              오늘의 질문이 도착했어요
-            </p>
-            <p className="leading-relaxed text-white/70" style={{ fontSize: cq(11.2, 9), marginTop: cq(3, 1) }}>
-              최근에 가장 몰입해서 해낸 일은 무엇이었나요?
-            </p>
+            </motion.div>
           </motion.div>
-        </div>
+        </motion.div>
       </div>
 
       {/* 오른쪽: 질문 설정 */}

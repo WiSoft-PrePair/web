@@ -3,7 +3,7 @@ import type { JobCode } from '../components/jobs'
 
 /**
  * member-service API 연동.
- * 개발: vite 프록시가 /api 를 member-service(7200)로 넘긴다. 배포: VITE_API_URL(게이트웨이 주소)을 앞에 붙인다.
+ * 개발: vite 프록시가 /api 를 게이트웨이(7100)로 넘긴다. 배포: VITE_API_URL(게이트웨이 주소)을 앞에 붙인다.
  * 응답은 { statusCode, data, message } / 실패는 { statusCode, error: { code, message } }.
  * interview-service는 응답 { data, message } / 실패 { code, message, details? } 라서 실패는 두 형식을 모두 읽는다.
  */
@@ -19,15 +19,17 @@ export type Member = {
 }
 type Session = { accessToken: string; refreshToken: string; member: Member }
 
-// ── 세션: localStorage에 두고, 바뀌면 구독 중인 화면(헤더 등)을 다시 그린다 ──
+// ── 세션: 로그인 상태 유지면 localStorage, 아니면 sessionStorage(브라우저를 닫으면 로그아웃). 바뀌면 구독 중인 화면(헤더 등)을 다시 그린다 ──
 const KEY = 'prepair.session'
+const KEEP_KEY = 'prepair.keep'
+const EMAIL_KEY = 'prepair.savedEmail'
 const listeners = new Set<() => void>()
 let cached: Session | null | undefined
 
 function read(): Session | null {
   if (cached !== undefined) return cached
   try {
-    cached = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Session | null
+    cached = JSON.parse(localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY) ?? 'null') as Session | null
   } catch {
     cached = null
   }
@@ -36,12 +38,47 @@ function read(): Session | null {
 function write(next: Session | null) {
   cached = next
   try {
-    if (next) localStorage.setItem(KEY, JSON.stringify(next))
-    else localStorage.removeItem(KEY)
+    const [keep, other] = getKeepLogin() ? [localStorage, sessionStorage] : [sessionStorage, localStorage]
+    if (next) keep.setItem(KEY, JSON.stringify(next))
+    else keep.removeItem(KEY)
+    other.removeItem(KEY)
   } catch {
     // 저장이 막힌 브라우저(사생활 보호 모드 등)에서는 이번 탭 동안만 유지
   }
   listeners.forEach((l) => l())
+}
+
+/** 로그인 상태 유지 설정 (값이 없으면 켜짐: 예전 동작과 같다). 카카오는 리디렉트 뒤에도 이 설정을 따른다 */
+export function getKeepLogin(): boolean {
+  try {
+    return localStorage.getItem(KEEP_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+export function setKeepLogin(keep: boolean) {
+  try {
+    localStorage.setItem(KEEP_KEY, keep ? '1' : '0')
+  } catch {
+    // 저장이 막힌 브라우저에서는 기본값(켜짐)으로 동작
+  }
+}
+
+/** 아이디(이메일) 저장. 비밀번호는 저장하지 않는다 */
+export function getSavedEmail(): string {
+  try {
+    return localStorage.getItem(EMAIL_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+export function setSavedEmail(email: string | null) {
+  try {
+    if (email) localStorage.setItem(EMAIL_KEY, email)
+    else localStorage.removeItem(EMAIL_KEY)
+  } catch {
+    // 저장이 막힌 브라우저에서는 저장하지 않는다
+  }
 }
 
 export const session = {

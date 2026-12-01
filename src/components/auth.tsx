@@ -15,7 +15,7 @@ export function AuthShell({ children, top, align = 'center', header = true }: { 
         {header && (
           <header className="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-[var(--side)] h-[60px]">
             <Link to="/" className="font-display text-base font-semibold tracking-tight">
-              PREPAIR<span className="text-lime">.</span>
+              PREPAIR
             </Link>
             {top}
           </header>

@@ -8,6 +8,8 @@
   --color-dim: #4f4f4f;
   --color-mute: #888888;
   --color-soft: #d1d1d1;
+  /* 누를 수 있는 항목 이름의 평소 색: 커서를 올리면 paper로 진해진다 (soft에서 시작하면 변화가 약해서 한 단계 연하게) */
+  --color-sub: #a8a8a8;
   --color-paper: #ffffff;
   --color-lime: #e1ff6b;
   /* 겹침용 색: 다크에선 흰색, 라이트에선 검정 (예: bg-tint/[0.06]) */
@@ -32,8 +34,7 @@
   --font-display: "Geist", "Pretendard Variable", system-ui, sans-serif;
 }
 
-/* 로그인 후 화면 라이트 모드: 배경·글자색만 뒤집는다 (랜딩·로그인·회원가입은 영향 없음).
-   대표색(--color-lime, --color-grass)은 ThemeRoot가 사용자 설정으로 덮어쓴다. */
+/* 로그인 후 화면 라이트 모드: 배경·글자색만 뒤집는다 (랜딩·로그인·회원가입은 영향 없음). */
 [data-theme="light"] {
   --color-ink: #ffffff;
   --color-ink-2: #e9edf2;
@@ -42,6 +43,7 @@
   --color-dim: #b0b8c1;
   --color-mute: #6b7684;
   --color-soft: #333d4b;
+  --color-sub: #4e5968;
   --color-paper: #111111;
   --color-tint: #000000;
   color-scheme: light;
@@ -132,27 +134,15 @@ body {
   background: rgb(49 130 246 / 0.18);
 }
 
-/* 라임 점 커서: OS 커서 이미지라 지연이 없다 */
+/* 누를 수 있는 요소와 그 안의 글자·아이콘까지 손가락 커서 (Tailwind v4는 버튼 커서를 기본 화살표로 둔다).
+   :where로 점수를 0으로 둬서 cursor-not-allowed 등 개별 클래스가 이긴다 */
 @media (hover: hover) and (pointer: fine) {
-  /* 로그인 후 화면·로그인·회원가입([data-theme] 안)은 일반 OS 커서. :where로 점수를 0으로 둬서 cursor-pointer 등이 이긴다 */
-  :where(html, html *):not(:where([data-theme], [data-theme] *)) {
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23E1FF6B'/%3E%3C/svg%3E") 8 8, auto !important;
-  }
-  /* 커서는 물려받는 속성이라 [data-theme] 안은 일반 커서로 다시 지정 (점수 0이라 cursor-pointer 등이 이긴다) */
-  :where([data-theme], [data-theme] *) {
-    cursor: auto;
-  }
-  /* 누를 수 있는 요소와 그 안의 글자·아이콘까지 손가락 커서 (안쪽 글자에서 I자 커서가 나오지 않게) */
-  :where([data-theme] :is(a, button, select, summary, [role='button'], [role='radio']), [data-theme] :is(a, button, summary, [role='button'], [role='radio']) *) {
+  :where(a, button, select, summary, [role='button'], [role='radio']),
+  :where(a, button, summary, [role='button'], [role='radio']) * {
     cursor: pointer;
   }
-  :where([data-theme] :disabled, [data-theme] :disabled *) {
+  :where(:disabled, :disabled *) {
     cursor: default;
-  }
-  /* 커서가 다른 모양으로 바뀌는 영역(예: 메인 바로가기)은 OS 커서를 숨긴다 */
-  html [data-cursor-none],
-  html [data-cursor-none] * {
-    cursor: none !important;
   }
 }
 
@@ -172,6 +162,23 @@ html.lenis body {
 .animate-marquee {
   animation: marquee 40s linear infinite;
 }
+/* 기다리는 문구: 회색 글자 위로 밝은 빛이 왼쪽에서 오른쪽으로 지나간다 (ChatGPT '생각 중'처럼) */
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+.shimmer-text {
+  background: linear-gradient(90deg, var(--color-mute) 0%, var(--color-mute) 40%, var(--color-paper) 50%, var(--color-mute) 60%, var(--color-mute) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-text { animation: none; background: none; color: var(--color-mute); }
+}
+
 /* 메인 질문: 가만히 있을 때 살짝 떠서 둥실거린다 */
 @keyframes bob {
   0%, 100% { transform: translateY(0) rotate(0deg); }
@@ -194,4 +201,11 @@ html.lenis body {
 /* ::-webkit-scrollbar를 모르는 브라우저(파이어폭스)는 표준 속성으로 */
 @supports not selector(::-webkit-scrollbar) {
   .thin-scroll { scrollbar-width: thin; scrollbar-color: #d1d1d1 transparent; }
+}
+
+/* 텍스트 면접 형광펜 진하기(TextAnswer marker). 숫자로 등록해야 그라데이션 안에서도 transition이 된다 */
+@property --mark-a {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0.28;
 }

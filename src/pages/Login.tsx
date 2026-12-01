@@ -2,7 +2,7 @@ import { motion } from 'motion/react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AuthShell, BrandLogo, KakaoButton, boxInput, tossButton } from '../components/auth'
-import { ApiError, login, startKakaoLogin } from '../lib/api'
+import { ApiError, getKeepLogin, getSavedEmail, login, setKeepLogin, setSavedEmail, startKakaoLogin } from '../lib/api'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -13,7 +13,9 @@ const EASE = [0.22, 1, 0.36, 1] as const
 export default function Login() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(getSavedEmail)
+  const [keep, setKeep] = useState(getKeepLogin)
+  const [remember, setRemember] = useState(() => getSavedEmail() !== '')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState<'login' | 'kakao' | null>(null)
   const [error, setError] = useState('')
@@ -23,6 +25,8 @@ export default function Login() {
     if (busy) return
     setBusy('login')
     setError('')
+    setKeepLogin(keep)
+    setSavedEmail(remember ? email.trim() : null)
     try {
       await login(email.trim(), password)
       const next = params.get('next')
@@ -37,6 +41,7 @@ export default function Login() {
     if (busy) return
     setBusy('kakao')
     setError('')
+    setKeepLogin(keep)
     try {
       await startKakaoLogin()
     } catch (err) {
@@ -66,6 +71,10 @@ export default function Login() {
             onChange={(e) => setPassword(e.target.value)}
             className={boxInput}
           />
+          <div className="flex gap-5 px-1 pt-1.5">
+            <Check checked={keep} onChange={setKeep} label="로그인 상태 유지" />
+            <Check checked={remember} onChange={setRemember} label="아이디 저장" />
+          </div>
           {error && (
             <p role="alert" className="px-1 pt-1 text-[13px] text-[#f04452]">
               {error}
@@ -88,7 +97,7 @@ export default function Login() {
           </Link>
         </div>
 
-        <div className="mt-14 mb-5 flex items-center gap-3 text-[13px] text-mute">
+        <div className="mt-10 mb-5 flex items-center gap-3 text-[13px] text-mute">
           <span className="h-px flex-1 bg-line" />
           빠른 회원가입/로그인
           <span className="h-px flex-1 bg-line" />
@@ -99,5 +108,23 @@ export default function Login() {
         </KakaoButton>
       </motion.div>
     </AuthShell>
+  )
+}
+
+/** 토스식 둥근 체크: 꺼짐은 연회색 원, 켜짐은 파란 원. 실제 체크박스는 숨기고(키보드·낭독기용) 원으로 보여 준다 */
+function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="group flex cursor-pointer items-center gap-1.5 text-[13px] text-mute select-none">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span
+        aria-hidden
+        className={`grid h-4 w-4 place-items-center rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-toss/40 ${checked ? 'bg-toss' : 'bg-[#e5e8eb]'}`}
+      >
+        <svg viewBox="0 0 24 24" className="h-[9px] w-[9px] text-white" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+      </span>
+      {label}
+    </label>
   )
 }

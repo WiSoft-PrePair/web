@@ -1,417 +1,957 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { type FormEvent, useLayoutEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router'
-import { AppShell } from '../components/AppShell'
-import { BookmarkButton } from '../components/BookmarkButton'
-import { ScoreRing } from '../components/ScoreRing'
-import { toggleBookmark, useBookmarks } from '../data/bookmarks'
-import { type Feedback, QUESTIONS, type QuestionRecord, type Tag } from '../data/questions'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import periFace from '../assets/brand/peri.webp'
+import { useSpeechInput } from '../components/useSpeechInput'
+import { ApiError } from '../lib/api'
+import { type Answer, fetchAnswers, fetchQuestion, type Highlight, type QuestionDetail, submitAnswer } from '../lib/questionApi'
+import { useAnswerOutlet } from './AnswerList'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
-type Attempt = { answer: string; feedback: Feedback; date: string }
-
-/** STAR 기법: 상황 · 과제 · 행동 · 결과 */
-const STAR = [
-  { key: 'S', label: '상황', hint: '언제, 어디서, 어떤 상황이었나요?' },
-  { key: 'T', label: '과제', hint: '내가 맡은 역할이나 풀어야 할 문제는?' },
-  { key: 'A', label: '행동', hint: '구체적으로 무엇을, 왜 그렇게 했나요?' },
-  { key: 'R', label: '결과', hint: '어떻게 됐나요? 숫자가 있으면 좋아요.' },
-] as const
-
-const WEEK = ['일', '월', '화', '수', '목', '금', '토']
-/** 오늘을 목업 날짜 형식(MM.DD (요일))으로 */
-function todayLabel() {
-  const d = new Date()
-  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${WEEK[d.getDay()]})`
-}
-
-/** 목업 피드백: 답변 길이로만 점수를 흉내 낸다 */
-function mockFeedback(answer: string, attempt: number): Feedback {
-  const score = Math.min(95, 58 + Math.round(answer.length / 12) + attempt * 6)
-  return {
-    score,
-    good: '핵심 개념을 정확히 짚었어요.',
-    lack: '실제 상황에서 무엇이 어떻게 틀어졌는지가 빠져 있어요.',
-    next: '겪은 상황을 숫자와 함께 한 문장으로 덧붙여 보세요.',
-  }
-}
-
 /**
- * 텍스트 면접 상세 (문서형, 화면만): 목록에서 질문 하나를 눌러 들어온다.
- * 왼쪽: 질문 → STAR 가이드 → 작성 칸 (쓰기만).
- * 오른쪽: 이 질문에 쓴 답변 기록 목록. 누르면 왼쪽 작성 칸 자리가 그 답변의 결과로 바뀐다. (모바일은 목록이 아래로)
- * 제출하면 새 답변의 결과가 같은 자리에 바로 뜬다.
- * TODO: 답변 제출·피드백·기록 API(interview-service) 연동
+ * 텍스트 면접 상세 (ChatGPT식 대화): 사이드바(AnswerList) 오른쪽에 뜬다. 화면 틀(AppShell)은 사이드바 쪽이 그린다.
+ * 페리(면접관)가 질문을 건네고 → 내 답변(오른쪽 말풍선) → 페리의 피드백(왼쪽 메시지: 한 줄 평가 · 내 답변 형광펜 · 이렇게도 쓸 수 있어요) → 다시 답변 … 순서로 쌓인다.
+ * 입력창은 화면 바닥에 붙어 있다. 보내면 내 말풍선이 바로 붙고, 페리가 살펴보는 동안 '…'가 보이다가 피드백으로 바뀐다.
+ * 질문·답변 기록·답변 상세·제출 모두 interview-service API. 기록은 목록만 오므로, 들어올 때 각 답변의 피드백을 받아 채운다.
  */
 export default function TextAnswer() {
-  const { id } = useParams()
-  const record = QUESTIONS.find((q) => String(q.id) === id)
-  // 잘못된 주소는 목록으로
-  if (!record) return <Navigate to="/app/answer" replace />
-  return <AnswerDoc key={record.id} record={record} />
-}
-
-function AnswerDoc({ record }: { record: QuestionRecord }) {
-  // 목록에서 몇 페이지에서 왔는지 (돌아갈 때 같은 페이지로)
-  const from = (useLocation().state as { from?: number } | null)?.from ?? 1
-  // 이전 답변들 + 가장 최근 답변 (오래된 순)
-  const [attempts, setAttempts] = useState<Attempt[]>(() => [
-    ...(record.past ?? []),
-    ...(record.answer && record.feedback
-      ? [
-          {
-            answer: record.answer,
-            feedback: record.feedback,
-            date: record.date,
-          },
-        ]
-      : []),
-  ])
-  // 결과로 보고 있는 답변 (없으면 작성 칸)
-  const [selected, setSelected] = useState<number | null>(null)
-  const [draft, setDraft] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const bookmarked = useBookmarks().has(record.id)
-  // 답변 기록은 5개까지만 보이고 나머지는 목록 안에서 스크롤
-  const VISIBLE = 5
-  const historyBox = useRef<HTMLDivElement>(null)
-  const [historyMax, setHistoryMax] = useState<number>()
-  useLayoutEffect(() => {
-    const list = historyBox.current?.querySelector('ol')
-    if (!list) return
-    const measure = () => {
-      const items = list.querySelectorAll(':scope > li')
-      setHistoryMax(items.length <= VISIBLE ? undefined : Math.ceil(1 + [...items].slice(0, VISIBLE).reduce((sum, li) => sum + li.getBoundingClientRect().height, 0)))
+  const { id = '' } = useParams()
+  // 마지막으로 불러온 질문. undefined = 아직 없음(처음), null = 없거나 실패 → 목록으로
+  // 다른 질문으로 옮기는 동안에도 비우지 않고 그대로 둔다 (빈 화면 · 뼈대 깜빡임 없이 이어지게)
+  const [data, setData] = useState<{ record: QuestionDetail; answers: Answer[] } | null>()
+  // 지금 주소의 질문을 받는 중인지 (받는 동안 이전 화면을 살짝 흐리게), 0.3초가 넘었는지 (넘으면 뼈대)
+  const [loading, setLoading] = useState(false)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    let alive = true // 빠르게 다른 질문으로 옮기면 늦게 온 이전 질문 응답은 버린다
+    setLoading(true)
+    setSlow(false)
+    const late = window.setTimeout(() => alive && setSlow(true), 300)
+    // 질문과 답변 목록을 동시에 받는다 (차례로 받으면 기다림이 한 단계 더 늘어난다). 답변 목록이 실패하면 빈 목록으로
+    Promise.all([fetchQuestion(id), fetchAnswers(id).catch(() => [])]).then(
+      ([record, answers]) => {
+        if (!alive) return
+        setData({ record, answers })
+        setLoading(false)
+      },
+      () => alive && setData(null),
+    )
+    return () => {
+      alive = false
+      window.clearTimeout(late)
     }
-    measure()
-    // 글꼴이 늦게 로드되거나 창 폭이 바뀌어 줄 높이가 달라지면 다시 잰다
-    const ro = new ResizeObserver(measure)
-    ro.observe(list)
-    return () => ro.disconnect()
-  }, [attempts.length])
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const text = draft.trim()
-    if (!text || submitting) return
-    setSubmitting(true)
-    window.setTimeout(() => {
-      const n = attempts.length
-      setAttempts([...attempts, { answer: text, feedback: mockFeedback(text, n), date: todayLabel() }])
-      setSelected(n)
-      setDraft('')
-      setSubmitting(false)
-    }, 1200)
-  }
-
-  const current = selected === null ? null : attempts[selected]
-
+  }, [id])
+  if (data === null) return <Navigate to="/app/answer" replace />
+  // 뼈대는 처음 들어올 때(이전 화면이 없을 때)와 0.3초 넘게 걸릴 때만
+  if (!data || (loading && slow)) return <AnswerSkeleton />
+  // 받는 동안은 이전 질문을 살짝 흐리게 두고(누를 수 없게), 새 질문이 오면 아래에서 살짝 떠오르며 나타난다
   return (
-    <AppShell wide>
-      <div className="mx-auto max-w-[1120px]">
-        {/* 위: 돌아가기 + 날짜·태그 */}
-        <div className="flex items-center gap-3">
-          <Link
-            to={from > 1 ? `/app/answer?page=${from}` : '/app/answer'}
-            aria-label="목록으로"
-            className="-ml-2 grid h-9 w-9 place-items-center rounded-full text-soft transition-colors hover:bg-tint/[0.06] hover:text-paper"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M15 5l-7 7 7 7" />
-            </svg>
-          </Link>
-          <p className="text-[13px] text-mute">
-            {record.date} · {record.tag}
-            {record.parentId !== undefined && (
-              <>
-                {' · '}
-                <Link to={`/app/answer/${record.parentId}`} className="underline-offset-4 hover:text-paper hover:underline">
-                  꼬리 질문
-                </Link>
-              </>
-            )}
-          </p>
-          <BookmarkButton on={bookmarked} onToggle={() => toggleBookmark(record.id)} className="-ml-1.5" />
-        </div>
-
-        <div className="mt-4 grid gap-12 lg:grid-cols-[minmax(0,1fr)_280px]">
-          {/* 왼쪽: 질문 → 작성 칸 */}
-          <article className="min-w-0">
-            <h1 className="text-[clamp(22px,2.2vw,28px)] leading-snug font-semibold tracking-tight text-paper">{record.question}</h1>
-
-            {/* 기록을 고르면 이 자리가 그 답변의 결과로 바뀐다. 쓰던 글(draft)은 위에서 들고 있어 그대로 남는다 */}
-            <AnimatePresence mode="wait" initial={false}>
-              {current && selected !== null ? (
-                <motion.div key={`result-${selected}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25, ease: EASE }}>
-                  <ResultView index={selected} attempt={current} tag={record.tag} />
-                </motion.div>
-              ) : (
-                <motion.div key="compose" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25, ease: EASE }}>
-                  <Composer value={draft} onChange={setDraft} onSubmit={submit} submitting={submitting} />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </article>
-
-          {/* 오른쪽: 이 질문의 답변 기록 (누르면 옆 창) */}
-          <aside aria-label="답변 기록" className="lg:sticky lg:top-28 lg:self-start lg:pt-[9px]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-paper">
-                답변 기록 <span className="ml-1 text-mute tabular-nums">{attempts.length}</span>
-              </h2>
-              {/* 새 답변 쓰기 */}
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                aria-label={draft.trim() ? '쓰던 답변 이어 쓰기' : '새 답변 쓰기'}
-                title={draft.trim() ? '쓰던 답변 이어 쓰기' : '새 답변 쓰기'}
-                className={`-mr-px grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-tint/[0.06] hover:text-paper ${selected === null ? 'text-paper' : 'text-soft'}`}
-              >
-                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-            </div>
-            {/* 스크롤 영역: 오른쪽에 스크롤바 자리를 따로 두어 글자를 가리지 않게, 스크롤바는 밝은 회색 */}
-            <div ref={historyBox} style={{ maxHeight: historyMax }} className="thin-scroll -mx-3 mt-3 overflow-y-auto px-3 [scrollbar-gutter:stable]">
-              <ol className="border-t border-line">
-                {[...attempts.keys()].reverse().map((i) => {
-                  const a = attempts[i]
-                  const on = selected === i
-                  return (
-                    <li key={i} className="border-b border-line">
-                      <button
-                        type="button"
-                        aria-current={on ? 'true' : undefined}
-                        onClick={() => setSelected(i)}
-                        className={`block w-full rounded-lg px-3 py-3.5 text-left transition-colors ${on ? 'bg-tint/[0.04]' : 'hover:bg-tint/[0.03]'}`}
-                      >
-                        <span className="flex items-center justify-between">
-                          <span className={`text-[13px] ${on ? 'font-medium text-paper' : 'text-soft'}`}>{a.date}</span>
-                          <ScoreRing score={a.feedback.score} size={28} />
-                        </span>
-                        <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-mute">{a.answer}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ol>
-            </div>
-            {attempts.length === 0 && <p className="py-6 text-[13px] text-mute">아직 답변이 없어요. 첫 답변을 써 보세요.</p>}
-          </aside>
-        </div>
-      </div>
-    </AppShell>
+    <motion.div
+      key={data.record.id}
+      aria-busy={loading || undefined}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: loading ? 0.5 : 1, y: 0 }}
+      transition={{ duration: 0.25, ease: EASE }}
+      className={loading ? 'pointer-events-none' : undefined}
+    >
+      <AnswerDoc record={data.record} initial={data.answers} />
+    </motion.div>
   )
 }
 
-/* ───────── 피드백 상세 (목업) ───────── */
-
-type Detail = {
-  summary: string
-  good: string
-  next: string
-  rewrite: string
-  followUps: string[]
+/** 질문을 불러오는 동안의 뼈대: 실제 화면처럼 위에 페리 질문, 아래 오른쪽에 내 답변 말풍선 자리 */
+function AnswerSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="질문을 불러오는 중" className="mx-auto max-w-[860px] animate-pulse pt-2 lg:pt-10">
+      <div className="flex gap-3">
+        <div className="h-9 w-9 shrink-0 rounded-full bg-tint/[0.06]" />
+        <div className="flex-1 space-y-2.5 pt-1">
+          <div className="h-3 w-10 rounded bg-tint/[0.06]" />
+          <div className="h-5 w-[85%] rounded-md bg-tint/[0.06]" />
+          <div className="h-5 w-[45%] rounded-md bg-tint/[0.06]" />
+        </div>
+      </div>
+      <div className="mt-10 flex justify-end">
+        <div className="h-16 w-[55%] rounded-[20px] rounded-br-md bg-toss/[0.06]" />
+      </div>
+    </div>
+  )
 }
 
-const FOLLOW_UPS: Record<Tag, string[]> = {
-  직무: ['그 방법의 단점은 무엇인가요?', '규모가 10배 커지면 무엇이 달라지나요?', '실제로 적용해 본 적이 있나요?'],
-  경험: ['그때 다른 선택지는 무엇이었나요?', '팀에서 반대 의견은 없었나요?', '다시 한다면 무엇을 바꾸겠어요?'],
-  협업: ['상대가 끝까지 동의하지 않았다면요?', '그 일 이후 팀에 생긴 변화는?', '본인의 부족했던 점은 무엇이었나요?'],
-  컬처핏: ['그 가치가 흔들렸던 경험이 있나요?', '우리 팀과 맞지 않는 부분이 있다면?', '5년 뒤 어떤 모습이고 싶나요?'],
-  AI: ['AI 결과가 틀렸던 적이 있나요?', 'AI에 맡기지 않는 일은 무엇인가요?', '팀에 AI 도구를 들일 때 무엇을 먼저 보나요?'],
-}
-// 피드백 한 줄 뒤에 붙이는 설명 (태그별, 목업)
-const GOOD_MORE: Record<Tag, string> = {
-  직무: '개념을 먼저 짚고 원인과 해결로 이어 가서, 듣는 사람이 흐름을 놓치지 않고 따라올 수 있었어요.',
-  경험: '실제로 겪은 일이라 말에 힘이 있고, 면접관이 상황을 쉽게 떠올릴 수 있었어요.',
-  협업: '상대의 입장까지 함께 말해서, 혼자 일하는 사람이 아니라는 인상을 줬어요.',
-  컬처핏: '가치관을 구체적인 행동과 연결해서, 말뿐인 답변으로 들리지 않았어요.',
-  AI: 'AI를 쓴 결과만이 아니라 직접 확인한 과정까지 말해서, 도구에 기대기만 하는 사람으로 보이지 않았어요.',
-}
-const NEXT_MORE: Record<Tag, string> = {
-  직무: '면접관은 “왜 그 방법을 골랐는지”를 가장 궁금해해요. 선택지 두세 개를 나란히 놓고, 상황에 따라 무엇을 고르는지 기준을 한 문장으로 붙여 보세요.',
-  경험: '결과가 빠지면 이야기가 중간에 끝난 느낌이 들어요. 바뀐 숫자(시간, 건수, 비용)를 하나만 넣어도 답변의 무게가 달라져요.',
-  협업: '갈등을 어떻게 풀었는지에서 끝나지 말고, 그 뒤 팀에 남은 변화나 내가 바꾼 습관까지 이어 보세요.',
-  컬처핏: '좋은 말로만 끝나면 누구나 할 수 있는 답이 돼요. 그 가치 때문에 손해를 보거나 선택을 바꾼 순간을 하나 넣어 보세요.',
-  AI: '“AI를 잘 쓴다”는 말만으로는 차이가 드러나지 않아요. AI가 틀렸던 순간과, 그걸 어떻게 알아채고 고쳤는지를 하나 넣어 보세요.',
-}
-
-const REWRITE: Record<Tag, string> = {
-  직무: '주문 목록 API에서 쿼리가 101번 나가는 걸 로그로 확인했고, 페이징이 있어 fetch join 대신 batch size 100을 적용해 3번으로 줄였습니다.',
-  경험: '가격 변경이 10분 늦게 반영돼 문의가 하루 30건 들어왔습니다. TTL을 1분으로 줄이고 변경 시 캐시를 지워 문의를 0건으로 만들었습니다.',
-  협업: '일정과 품질 중 무엇을 지킬지 의견이 갈려, 영향 범위를 표로 정리해 함께 보고 핵심 기능만 먼저 내기로 합의했습니다.',
-  컬처핏: '문제를 숨기지 않고 빨리 공유하는 걸 중요하게 생각합니다. 장애를 낸 날 먼저 회고 문서를 써서 같은 실수를 막았습니다.',
-  AI: 'AI로 테스트 코드 초안을 만들고, 경계값 케이스는 직접 추가해 검토 시간을 절반으로 줄였습니다. 놓친 케이스를 리뷰에서 잡은 뒤로는 체크리스트로 확인합니다.',
-}
-
-/** 점수와 답변으로 그럴듯한 상세 피드백을 만든다 (API 붙기 전 화면 확인용) */
-function mockDetail(f: Feedback, tag: Tag): Detail {
-  const s = f.score
-  return {
-    summary:
-      s >= 85
-        ? '구조와 근거가 모두 탄탄해요. 실제 면접에서 바로 써도 좋은 답변이에요. 꼬리 질문까지 준비해 두면 더 안심할 수 있어요.'
-        : s >= 70
-          ? '흐름은 좋아요. 무엇을 했는지는 잘 보이는데, 그래서 얼마나 나아졌는지가 약해요. 근거를 숫자로 보태면 훨씬 단단해져요.'
-          : '핵심 개념은 짚었지만, 언제 어떤 상황이었는지와 결과가 비어 있어요. 지금은 정의를 말한 답변에 가까워서, 내 경험을 한 가지 붙여 보면 좋아요.',
-    good: `${f.good} ${GOOD_MORE[tag]}`,
-    next: `${f.next} ${NEXT_MORE[tag]}`,
-    rewrite: REWRITE[tag],
-    followUps: FOLLOW_UPS[tag],
+function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answer[] }) {
+  const { refresh, collapsed } = useAnswerOutlet()
+  // 시험용: 주소 끝에 ?nav=b 를 붙이면 상단 차수 표시 대신 피드백 끝의 '이전 · 다음 답변'으로 넘긴다
+  const [params] = useSearchParams()
+  const navB = params.get('nav') === 'b'
+  // 이 질문에 쓴 답변들 (오래된 순)
+  const [attempts, setAttempts] = useState<Answer[]>(initial)
+  const [draft, setDraft] = useState('')
+  // 입력창은 평소엔 접혀 있고(오른쪽 아래 '답변하기' 버튼), 누르면 펼쳐진다. 질문이 바뀌면 이 화면이 새로 그려져 다시 접힌다. draft는 접어도 유지
+  const [open, setOpen] = useState(false)
+  const reduce = useReducedMotion()
+  const dock = useRef<HTMLDivElement>(null)
+  const [dockH, setDockH] = useState(0) // 펼친 입력 영역의 높이 (본문 맨 아래 여백으로 쓴다)
+  useEffect(() => {
+    if (!open) return
+    const el = dock.current
+    if (!el) return
+    el.querySelector('textarea')?.focus() // 펼칠 때 바로 쓸 수 있게
+    const ro = new ResizeObserver(() => setDockH(Math.round(el.getBoundingClientRect().height)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [open])
+  // 보내는 중인 답변 (페리가 살펴보는 동안 내 말풍선으로 먼저 보여 준다)
+  const [pending, setPending] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const attemptCount = attempts.length + (pending ? 1 : 0)
+  const showAttemptNav = !navB && attemptCount > 0
+  const last = attempts.length - 1
+  // 지금 화면에 보이는 차수 (화면 위쪽 1/3 지점을 지나는 블록). 위 막대의 파란 칸
+  const [cur, setCur] = useState(Math.max(last, 0))
+  // 내려서 질문이 위에 붙으면 막대를 헤더 아래로 조금 내린다 (맨 위에서는 원래 자리)
+  const [stuck, setStuck] = useState(false)
+  // 본문이 위에 고정된 질문 아래로 들어가면, 그 지점부터 서서히 투명해지게 한다 (덮개·흐림 없이 글자 자체가 사라짐).
+  // 질문 높이(한 줄/두 줄)와 스크롤 위치에 따라 사라지는 지점이 달라서, 스크롤·크기 변화 때마다 질문 아래 끝을 재서 마스크를 맞춘다
+  const head = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const fit = () => {
+      if (!head.current || !body.current) return
+      const y = head.current.getBoundingClientRect().bottom - body.current.getBoundingClientRect().top
+      body.current.style.maskImage = y > 0 ? `linear-gradient(to bottom, transparent ${y + 4}px, #000 ${y + 36}px)` : ''
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    if (head.current) ro.observe(head.current)
+    window.addEventListener('scroll', fit, { passive: true })
+    window.addEventListener('resize', fit)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('scroll', fit)
+      window.removeEventListener('resize', fit)
+    }
+  }, [])
+  // 차수 블록들: 한 대화로 이어 보여 주고, 막대·키보드는 그 블록으로 스크롤한다. 위에 고정된 질문 영역 바로 아래에 맞춘다
+  const blocks = useRef<(HTMLElement | null)[]>([])
+  const stuckBottom = () => (head.current ? parseFloat(getComputedStyle(head.current).top) + head.current.offsetHeight : 0)
+  const scrollTo = (i: number, behavior: ScrollBehavior) => {
+    const el = blocks.current[i]
+    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - stuckBottom(), behavior })
   }
-}
+  const go = (i: number) => scrollTo(i, 'smooth')
+  useEffect(() => {
+    const onScroll = () => {
+      const line = Math.max(window.innerHeight / 3, stuckBottom() + 1)
+      const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+      let k = 0
+      blocks.current.forEach((el, i) => {
+        if (el && el.getBoundingClientRect().top <= line) k = i
+      })
+      setCur(atEnd ? attemptCount - 1 : k)
+      setStuck(window.scrollY > 8)
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [attemptCount])
 
-/**
- * 고른 답변의 결과 (가운데 칸, 작성 칸 자리에 뜬다).
- * 점수 링 + 총평 → 좋았던 점 / 고칠 점 → 예시 답변. 꼬리 질문·내 답변은 접어 둔다.
- * 작성 칸으로 돌아가려면 오른쪽 '답변 기록' 옆 + 버튼을 누른다.
- */
-function ResultView({ index, attempt, tag }: { index: number; attempt: Attempt; tag: Tag }) {
-  const [more, setMore] = useState<'follow' | 'answer' | null>(null)
-  const d = mockDetail(attempt.feedback, tag)
+  // 처음 열 때(새로고침 포함): 맨 위에서 시작. 브라우저가 이전 스크롤 위치를 되살리지 않게 한다
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
+  // 새 답변을 보내면 새 블록으로 부드럽게
+  useEffect(() => {
+    if (pending !== null) go(attempts.length)
+  }, [pending])
+
+  // 키보드 ← → 로도 넘긴다 (글을 쓰는 중에는 무시)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (pending || t.closest('input, textarea, [contenteditable="true"]')) return
+      if (e.key === 'ArrowLeft' && cur > 0) go(cur - 1)
+      if (e.key === 'ArrowRight' && cur < attempts.length - 1) go(cur + 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // 새 피드백 알림: 피드백이 도착했는데 그 시작(요약 칸)이 위 고정 질문 아래로 화면 밖이면 '새 피드백 보기' 버튼을 보인다. 자동으로 스크롤하지는 않는다
+  const [watching, setWatching] = useState(false)
+  const [showNew, setShowNew] = useState(false)
+  const latestFeedback = () => {
+    const all = body.current?.querySelectorAll<HTMLElement>('[data-fb-top]')
+    return all?.length ? all[all.length - 1] : null
+  }
+  useEffect(() => {
+    if (!watching) return
+    const el = latestFeedback()
+    if (!el) return
+    // 위에 고정된 질문 영역이 가린 만큼은 화면 밖으로 본다. 한 번 보이면 그 뒤로는 다시 띄우지 않는다
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setShowNew(false)
+          setWatching(false)
+        } else setShowNew(true)
+      },
+      { rootMargin: `-${Math.round(stuckBottom())}px 0px 0px 0px` },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [watching, attempts.length])
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault()
+    const text = draft.trim()
+    if (!text || pending) return
+    setPending(text)
+    setOpen(false) // 보내면 접는다
+    setWatching(false)
+    setShowNew(false)
+    setDraft('')
+    setSubmitError(null)
+    const send = submitAnswer(record.id, text)
+    send
+      .then((a) => {
+        setAttempts((prev) => [...prev, a])
+        setWatching(true) // 새 피드백이 도착했다
+        refresh() // 사이드바의 답변 완료 표시를 새로
+      })
+      .catch((err) => {
+        setDraft(text) // 실패하면 쓴 글을 입력창에 돌려준다
+        setSubmitError(err instanceof ApiError ? err.message : '답변을 보내지 못했어요. 다시 시도해 주세요.')
+      })
+      .finally(() => setPending(null))
+  }
 
   return (
-    <section aria-label={`${index + 1}번째 답변 결과`} className="mt-8">
-      {/* 점수 + 총평 (상자 없이) */}
-      <div className="flex gap-5">
-        <ScoreRing score={attempt.feedback.score} size={56} />
-        <div className="min-w-0 flex-1">
-          <p className="text-[16px] leading-relaxed font-medium text-paper">{d.summary}</p>
-        </div>
+    // 읽기 좋은 폭(최대 860px)으로 가운데 둔다. 화면 높이만큼 채워서 입력창이 늘 화면 맨 아래에 온다
+    <div className="mx-auto flex min-h-[calc(100svh-7.5rem)] max-w-[860px] flex-col">
+      {/* 위: (좁은 화면만) 목록으로 + 날짜·분류. 넓은 화면에서는 사이드바를 접어도 보이지 않는다 */}
+      <div className="mb-2 flex items-center gap-3 lg:hidden">
+        <Link
+          to="/app/answer"
+          aria-label="목록으로"
+          className="-ml-2 grid h-9 w-9 place-items-center rounded-full text-soft transition-colors hover:text-paper lg:hidden"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </Link>
+        <p className="text-[13px] text-mute">
+          {record.date} · <span className="font-semibold text-toss">{record.tag}</span>
+        </p>
       </div>
 
-      {/* 좋았던 점 · 고칠 점 */}
-      {[
-        ['이런 점이 좋았어요.', d.good],
-        ['이 부분을 고치면 좋겠어요.', d.next],
-      ].map(([k, v]) => (
-        <div key={k} className="mt-8">
-          <SectionTitle>{k}</SectionTitle>
-          <p className="mt-2.5 text-[15px] leading-relaxed text-soft">{v}</p>
-        </div>
-      ))}
-
-      {/* 예시 답변 */}
-      <div className="mt-8">
-        <SectionTitle>이렇게 바꿔 보면 좋겠어요.</SectionTitle>
-        <p className="mt-2.5 text-[15px] leading-relaxed text-soft">{d.rewrite}</p>
+      {/* 위에 고정: 페리가 건네는 질문. 바탕색은 깔지 않아 판의 빛이 그대로 보인다.
+          기본 화면에서는 차수 버튼 표시 여부와 관계없이 질문 위치를 맞춘다.
+          스크롤해서 본문이 밑으로 지나가면 본문 쪽이 이 칸 아래 끝에서 서서히 투명해진다 (위 head · body 마스크) */}
+      <div ref={head} className={`sticky z-[5] -mx-1 px-1 pt-2 pb-3 ${navB ? 'top-[60px] lg:pt-6' : 'top-[112px] lg:top-[60px] lg:pt-10'}`}>
+        {showAttemptNav && (
+          <nav aria-label="답변 차수" className={`absolute right-1 -top-1 flex items-center transition-[top] duration-200 ${stuck ? 'lg:top-3' : 'lg:-top-6'}`}>
+            {Array.from({ length: attemptCount }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => go(i)}
+                disabled={attemptCount === 1}
+                aria-label={`${i + 1}차 답변`}
+                aria-current={i === cur ? 'true' : undefined}
+                data-on={i === cur}
+                className="group grid h-11 w-8 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-toss disabled:pointer-events-none"
+              >
+                {/* 올리면 막대가 살짝 길고 진해진다 */}
+                <span className="h-[5px] w-6 rounded-full bg-tint/20 transition-[width,background-color] duration-200 group-hover:w-7 group-hover:bg-tint/40 group-focus-visible:w-7 group-data-[on=true]:bg-toss group-data-[on=true]:group-hover:bg-toss-hover" />
+              </button>
+            ))}
+          </nav>
+        )}
+        <PeriMessage>
+          <h1 className="text-[clamp(18px,1.7vw,21px)] leading-snug font-semibold tracking-tight text-paper">{record.question}</h1>
+        </PeriMessage>
       </div>
 
-      {/* 접어 둔 것: 내 답변 · 꼬리 질문 */}
-      <div className="mt-6 border-t border-line pt-5">
-        <div className="flex gap-5 text-[14px]">
-          {(
-            [
-              ['answer', '내 답변 보기'],
-              ['follow', '예상 꼬리 질문'],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              aria-expanded={more === k}
-              onClick={() => setMore(more === k ? null : k)}
-              className={`flex items-center gap-1.5 transition-colors ${more === k ? 'text-paper' : 'text-soft hover:text-paper'}`}
-            >
-              <svg
+      {/* 대화 전체: 차수마다 내 답변 → 페리 피드백을 위에서 아래로 이어 쌓는다. 위 차수 막대를 누르면 그 차수로 스크롤 */}
+      <div ref={body} className={`flex-1 overflow-x-clip pt-7 ${attempts.length === 0 && pending === null ? 'flex flex-col' : ''}`}>
+        {/* 아직 답변이 없을 때: 빈 화면 대신 짧은 안내. 질문과 입력창 사이 빈 곳의 가운데에 둔다 */}
+        {attempts.length === 0 && pending === null && (
+          <div className="my-auto pl-12 text-center text-[14px] leading-relaxed text-mute">
+            <p className="font-medium text-sub">정답은 없어요. 떠오르는 대로 답해 보세요.</p>
+            <p className="mt-1">답을 보내면 페리가 잘한 점과 고칠 점을 짚고, 다듬은 예시를 보여 드려요. 몇 번이든 다시 답할 수 있어요.</p>
+          </div>
+        )}
+        {attempts.map((a, i) => (
+          <section
+            key={a.id}
+            ref={(el) => {
+              blocks.current[i] = el
+            }}
+            className={`space-y-6 ${i > 0 ? 'mt-14' : ''}`}
+          >
+            {/* 피드백이 아래에 내 답변을 다시 보여 주므로, 그때는 말풍선을 2줄만 보이게 접는다 */}
+            <MyMessage collapsible lines={a.feedback ? 2 : 3} meta={longDate(a.date)}>
+              {a.answer}
+            </MyMessage>
+            <PeriMessage>
+              <Feedback attempt={a} open={i === attempts.length - 1} />
+            </PeriMessage>
+            {navB && attempts.length > 1 && <AttemptNav attempts={attempts} cur={i} go={go} />}
+          </section>
+        ))}
+        {pending !== null && (
+          <section
+            ref={(el) => {
+              blocks.current[attempts.length] = el
+            }}
+            className={`space-y-6 ${attempts.length > 0 ? 'mt-14' : ''}`}
+          >
+            <MyMessage meta="방금">{pending}</MyMessage>
+            <PeriMessage>
+              <Thinking />
+            </PeriMessage>
+          </section>
+        )}
+      </div>
+
+      {/* 입력창: 접힘이 기본. 펼치면 화면 바닥에 붙는다(위쪽은 바탕색으로 서서히 가려 대화가 입력창 뒤로 스며들게). 되돌리려면 이 블록과 아래 런처(createPortal)를 지우고 ChatInput만 sticky 영역에 다시 둔다. 아래·오른쪽 여백은 고정 런처(48px)가 마이크·전송 버튼을 가리지 않게 비워 둔 것 */}
+      {/* 입력 영역은 스크롤과 무관하게 늘 화면 바닥에 붙도록 fixed로 body에 그린다(sticky는 감싼 칸 안에서만 붙어서 내용이 짧거나 끝까지 내리면 떨어진다). 가로 여백은 AnswerList 본문(main)과 같다 */}
+      {createPortal(
+        <div
+          data-theme="light"
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-10 px-[var(--gutter)] lg:pr-10 lg:transition-[padding] lg:duration-300 motion-reduce:transition-none ${collapsed ? 'lg:pl-10' : 'lg:pl-[328px]'}`}
+        >
+          <div className="mx-auto max-w-[860px]">
+            <AnimatePresence initial={false}>
+              {open && (
+                <motion.div
+                  key="input"
+                  id="answer-input"
+                  ref={dock}
+                  onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 16 }}
+                  transition={{ duration: reduce ? 0 : 0.22, ease: EASE }}
+                  className="pointer-events-auto bg-gradient-to-t from-ink via-ink to-transparent pt-6 pb-[calc(5rem+env(safe-area-inset-bottom))] pl-12 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:max-xl:pr-[72px]"
+                >
+                  {submitError && <p role="alert" className="mb-2 px-1 text-[13px] text-[#e5484d]">{submitError}</p>}
+                  <ChatInput value={draft} onChange={setDraft} onSubmit={submit} sending={pending !== null} first={attempts.length === 0} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {/* 본문 맨 아래 여백: 펼쳤을 때는 입력 영역 높이만큼(확대해도 따라간다), 접혔을 때는 런처가 마지막 줄을 가리지 않게 88px */}
+      <div aria-hidden className={open ? undefined : 'h-[88px]'} style={open ? { height: dockH } : undefined} />
+      {/* 열기/닫기 토글 런처: 접힘·펼침 모두 같은 자리·크기로 화면 우측 하단에 고정. 조상의 transform에 갇히지 않게 body에 그린다(색 토큰용 data-theme을 붙임) */}
+      {createPortal(
+        <div data-theme="light" className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-[18px] sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {!open && submitError && <p role="alert" className="max-w-[280px] rounded-lg bg-card px-3 py-2 text-right text-[13px] text-[#e5484d] shadow-card">{submitError}</p>}
+          {/* 새 피드백 보기: 런처 바로 위. 누르면 새 피드백 시작 칸으로 스크롤 */}
+          <AnimatePresence>
+            {showNew && !open && (
+              <motion.button
+                type="button"
+                onClick={() => {
+                  latestFeedback()?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+                  setShowNew(false)
+                  setWatching(false)
+                }}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: reduce ? 0 : 0.15 }}
+                className="flex h-9 items-center gap-1 rounded-full bg-card px-3.5 text-[13px] font-medium text-paper shadow-card transition-colors outline-none hover:text-toss focus-visible:ring-2 focus-visible:ring-toss/40"
+              >
+                새 피드백 보기
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 5v14M6 13l6 6 6-6" />
+                </svg>
+              </motion.button>
+            )}
+          </AnimatePresence>
+          <button
+            type="button"
+            disabled={!open && pending !== null}
+            onClick={() => setOpen((v) => !v)}
+            aria-label={open ? '답변 입력창 접기' : '답변 입력창 열기'}
+            aria-expanded={open}
+            aria-controls="answer-input"
+            className={`grid h-12 w-12 place-items-center rounded-full transition-[background-color,transform,box-shadow] outline-none focus-visible:ring-2 focus-visible:ring-toss/40 focus-visible:ring-offset-2 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
+              open ? 'bg-[#eef1f5] text-soft shadow-[0_6px_16px_-8px_rgba(16,24,40,0.25)] hover:bg-[#e3e8ef]' : 'bg-toss text-white shadow-[0_10px_24px_-10px_rgba(49,130,246,0.6)] hover:bg-toss-hover'
+            }`}
+          >
+            {/* 연필 ⇄ × : 짧게 돌며 바뀐다 (버튼은 그대로) */}
+            <AnimatePresence initial={false} mode="wait">
+              <motion.svg
+                key={open ? 'close' : 'open'}
                 viewBox="0 0 24 24"
-                className={`h-3.5 w-3.5 transition-transform ${more === k ? 'rotate-90' : ''}`}
+                className="h-5 w-5"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.2"
+                strokeWidth={open ? 2 : 1.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden
+                initial={{ rotate: -90, opacity: 0 }}
+                animate={{ rotate: 0, opacity: 1 }}
+                exit={{ rotate: 90, opacity: 0 }}
+                transition={{ duration: reduce ? 0 : 0.15 }}
               >
-                <path d="m9 5 7 7-7 7" />
-              </svg>
-              {label}
+                <path d={open ? 'M6 6l12 12M18 6 6 18' : 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4'} />
+              </motion.svg>
+            </AnimatePresence>
+          </button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  )
+}
+
+/**
+ * (시험용 B안) 피드백 끝의 '이전 · 다음 답변' 두 칸. 읽고 난 자리에서 바로 넘긴다.
+ * 칸마다 방향 · 차수가 보이고, 칸 전체가 누르는 영역이다. 커서를 올리면 테두리와 글자만 진해진다
+ */
+function AttemptNav({ attempts, cur, go }: { attempts: Answer[]; cur: number; go: (i: number) => void }) {
+  const cell = (i: number, side: 'prev' | 'next') => {
+    const a = attempts[i]
+    if (!a) return <span />
+    return (
+      <button
+        type="button"
+        onClick={() => go(i)}
+        className={`group flex items-center gap-3 rounded-2xl border border-line px-4 py-3 transition-colors hover:border-tint/25 ${side === 'next' ? 'flex-row-reverse text-right' : 'text-left'}`}
+      >
+        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-sub transition-colors group-hover:text-paper" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d={side === 'prev' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'} />
+        </svg>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12px] text-mute">{side === 'prev' ? '이전 답변' : '다음 답변'}</span>
+          <span className="mt-0.5 block text-[14px] font-semibold text-sub transition-colors group-hover:text-paper">
+            {i + 1}차
+          </span>
+        </span>
+      </button>
+    )
+  }
+  return (
+    <nav aria-label="답변 차수" className="grid grid-cols-2 gap-3 pt-2 pl-12">
+      {cell(cur - 1, 'prev')}
+      {cell(cur + 1, 'next')}
+    </nav>
+  )
+}
+
+/** 페리(면접관) 메시지: 왼쪽에 페리 얼굴, 오른쪽에 내용 */
+function PeriMessage({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <img src={periFace} alt="" draggable={false} className="h-9 w-9 shrink-0 object-contain" />
+      <div className="min-w-0 flex-1 pt-1">
+        <p className="mb-1.5 text-[12px] font-semibold text-mute">페리</p>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 내 답변: 오른쪽 옅은 파랑 말풍선 + 아래 오른쪽 끝에 날짜.
+ * collapsible이면 처음엔 앞 lines줄 높이만 보이고(기본 3줄), 그보다 길 때만 말풍선 안 오른쪽 아래에 '더 보기'가 생긴다. 누르면 높이가 부드럽게 늘어난다
+ */
+function MyMessage({ meta, collapsible = false, lines = 3, children }: { meta: string; collapsible?: boolean; lines?: 2 | 3; children: string }) {
+  const [expanded, setExpanded] = useState<boolean | null>(null)
+  const open = expanded ?? !collapsible
+  // 접었을 때 높이(lines줄)와, 글이 그보다 긴지 (길 때만 접고 펼치기 버튼을 둔다)
+  const box = useRef<HTMLDivElement>(null)
+  const [foldH, setFoldH] = useState(0)
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || !collapsible) return
+    const h = parseFloat(getComputedStyle(el).lineHeight) * lines
+    setFoldH(h)
+    setLong(el.scrollHeight > h + 1)
+  }, [children, collapsible, lines])
+  const folded = collapsible && long && !open
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <div className="max-w-[70%] rounded-[20px] rounded-br-md bg-toss/10 px-4 py-3 text-[14px] leading-relaxed text-paper">
+        <motion.div
+          initial={false}
+          animate={{ height: folded ? foldH : 'auto' }}
+          transition={{ duration: expanded === null ? 0 : 0.35, ease: EASE }}
+          className={`overflow-hidden ${collapsible && expanded === null ? (lines === 2 ? 'max-h-[2lh]' : 'max-h-[3lh]') : ''}`}
+        >
+          <div ref={box} className="whitespace-pre-wrap">
+            {children}
+          </div>
+        </motion.div>
+        {long && (
+          <div className="mt-1 text-right">
+            <button type="button" onClick={() => setExpanded(!open)} aria-expanded={open} className="text-[12px] font-medium text-mute transition-colors hover:text-soft">
+              {open ? '접기' : '더 보기'}
             </button>
-          ))}
-        </div>
+          </div>
+        )}
+      </div>
+      <p className="pr-2 text-[11px] text-mute tabular-nums">{meta}</p>
+    </div>
+  )
+}
+
+/* ───────── 형광펜 ───────── */
+
+/**
+ * 형광펜은 한 가지 색(연한 노랑): 파랑·연보라 위주인 화면 바탕과 섞이지 않고 한눈에 형광펜으로 읽히게.
+ * 좋고 나쁨을 색으로 가르지 않고, 말풍선의 평가 글로 말한다. 평소 alpha, 올렸을 때 on 진하기
+ */
+const MARK = { label: '평가', rgb: '255,214,64', alpha: 0.38, on: 0.6 } as const
+
+/**
+ * 형광펜: 고른 농도로 칠하고 양 끝만 비스듬하게 잘라(104도) 펜으로 쓱 그은 것처럼. 모서리도 서로 다르게 둥글린다.
+ * 줄이 바뀌어도 줄마다 같은 모양(box-decoration-break: clone). 참고: Obsidian 'realistic highlight'에서 끝의 진한 자국만 뺀 형태
+ */
+// 진하기는 CSS 변수(--mark-a)로: index.css의 @property 덕분에 그라데이션 안의 값도 부드럽게 바뀐다
+const marker = (alpha: number): CSSProperties & { '--mark-a': number } => {
+  const rgb = MARK.rgb
+  return {
+    '--mark-a': alpha,
+    transition: '--mark-a 150ms ease-out',
+    backgroundImage: `linear-gradient(104deg, rgba(${rgb},0) 0.9%, rgba(${rgb},var(--mark-a)) 2.4%, rgba(${rgb},var(--mark-a)) 96%, rgba(${rgb},0) 98%)`,
+    borderRadius: '0.5em 0.25em',
+    margin: '0 -0.2em',
+    padding: '0.05em 0.3em',
+    WebkitBoxDecorationBreak: 'clone',
+    boxDecorationBreak: 'clone',
+  }
+}
+
+/** 형광펜 구간을 start 순으로 두고, 답변 길이를 벗어나거나 앞 구간과 겹치는 것은 버린다 (서버가 보장하지만 화면이 깨지지 않게 한 번 더) */
+const validMarks = (text: string, list: Highlight[]) => {
+  const kept: Highlight[] = []
+  for (const h of [...list].sort((x, y) => x.start - y.start)) {
+    const end = kept.at(-1)?.end ?? 0
+    if (h.start >= end && h.end > h.start && h.end <= text.length) kept.push(h)
+  }
+  return kept
+}
+
+/** 페리가 인용한 내 답변: 짚은 구간만 연한 노랑 형광펜. 글자색은 모두 같고 형광펜으로만 강조. 올리거나 누르면 평가 말풍선 */
+function Marked({ text, marks }: { text: string; marks: Highlight[] }) {
+  // 설명 말풍선: 마우스를 올리거나(hover) 키보드·터치로 포커스하면(focus) 연다. 한 번에 하나만: 마우스를 올린 쪽이 우선
+  const [hovered, setHovered] = useState<number | null>(null)
+  const [focused, setFocused] = useState<number | null>(null)
+  // 스쳐 지나갈 때 번쩍이지 않게: 0.12초 머물면 열고, 뗀 뒤 0.08초 여유를 두고 닫는다
+  const hoverTimer = useRef(0)
+  const hoverTo = (index: number | null, delay: number) => {
+    window.clearTimeout(hoverTimer.current)
+    hoverTimer.current = window.setTimeout(() => setHovered(index), delay)
+  }
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
+  // 형광펜 구간 사이사이는 일반 글자로 이어 붙인다
+  const parts: ReactNode[] = []
+  let pos = 0
+  for (const m of marks) {
+    if (m.start > pos) parts.push(<span key={`t${pos}`}>{text.slice(pos, m.start)}</span>)
+    const open = (hovered ?? focused) === m.start
+    parts.push(
+      <span key={m.start} onMouseEnter={() => hoverTo(m.start, 120)} onMouseLeave={() => hoverTo(null, 80)}>
+        <mark
+          tabIndex={0}
+          onFocus={() => setFocused(m.start)}
+          onBlur={() => setFocused(null)}
+          // 커서는 기본 화살표 그대로, 올리거나 포커스하면 형광펜만 한 단계 진해져 반응한다는 걸 알린다
+          className="cursor-default bg-transparent text-inherit outline-none focus-visible:ring-2 focus-visible:ring-toss/40"
+          style={marker(open ? MARK.on : MARK.alpha)}
+        >
+          {text.slice(m.start, m.end)}
+        </mark>
+        {/* 화면 낭독기용: 색 대신 글로 무엇인지 읽어 준다 */}
+        <span className="sr-only">
+          ({MARK.label}: {m.content})
+        </span>
+        {/* 설명 말풍선: 구간 끝의 보이지 않는 기준점 위에 띄운다 */}
+        <span className="relative inline-block w-0 align-top">
+          <AnimatePresence>
+            {open && (
+              <MarkTip content={m.content} />
+            )}
+          </AnimatePresence>
+        </span>
+      </span>,
+    )
+    pos = m.end
+  }
+  if (pos < text.length) parts.push(<span key={`t${pos}`}>{text.slice(pos)}</span>)
+  return parts
+}
+
+/**
+ * 형광펜 설명 말풍선: 구간 끝 위에 가운데 맞춰 뜨되, 인용 상자(data-mark-box) 좌우를 넘으면 안쪽으로 밀어 넣는다
+ * (화면 영역이 overflow-x-clip이라 넘으면 잘린다)
+ */
+function MarkTip({ content }: { content: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [shift, setShift] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const box = el?.closest('[data-mark-box]')?.getBoundingClientRect()
+    if (!el || !box) return
+    // 상자 끝에서 12px 안쪽까지만 (끝에 딱 붙으면 화면 영역 경계에서 테두리·그림자가 잘린다)
+    const r = el.getBoundingClientRect()
+    const left = box.left + 12
+    const right = box.right - 12
+    setShift(r.left < left ? left - r.left : r.right > right ? right - r.right : 0)
+  }, [])
+  return (
+    <motion.span
+      ref={ref}
+      aria-hidden
+      role="tooltip"
+      // 문장 쪽(아래 가운데)에서 살짝 커지며 올라온다
+      initial={{ opacity: 0, y: 6, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+      transition={{ duration: 0.18, ease: EASE }}
+      style={{ marginLeft: shift, transformOrigin: 'bottom center' }}
+      className="absolute bottom-[calc(100%+8px)] left-1/2 z-10 block w-max max-w-[min(600px,calc(100vw-48px))] -translate-x-1/2 rounded-xl bg-card px-4 py-3 text-left text-[13px] leading-relaxed whitespace-normal text-soft shadow-[0_8px_24px_-8px_rgba(16,24,40,0.25),0_0_0_1px_rgba(16,24,40,0.06)]"
+    >
+      {/* 평가는 '- '로 시작하는 줄마다 불릿 하나. 불릿이 아닌 줄은 그대로 */}
+      {content.split('\n').map((line, i) => {
+        const t = line.trim()
+        if (!t) return null
+        const bullet = t.startsWith('- ')
+        return (
+          <span key={i} className={`flex gap-2 ${i > 0 ? 'mt-1' : ''}`}>
+            {bullet && <span aria-hidden className="mt-[0.6em] size-1 shrink-0 rounded-full bg-tint/30" />}
+            <span>{bullet ? t.slice(2) : t}</span>
+          </span>
+        )
+      })}
+    </motion.span>
+  )
+}
+
+/** '11.21 (토)' → '11월 21일' */
+const longDate = (d: string) => {
+  const [m, day] = d.split(' ')[0].split('.')
+  return `${Number(m)}월 ${Number(day)}일`
+}
+
+/** 서버가 내용 없음을 '없음' 같은 말로 줄 때가 있어 그 줄은 빼고 보여 준다 */
+const isEmpty = (v: string) => !v.trim() || /^(없음|없습니다|해당 없음)\.?$/.test(v.trim())
+
+/** 페리의 피드백: 한 줄 평가 + 형광펜 상자. 형광펜이 0개여도 같은 화면 (짚을 곳이 없으면 칠만 없다) */
+function Feedback({ attempt, open }: { attempt: Answer; open: boolean }) {
+  const d = attempt.feedback
+  if (!d) return <p className="shimmer-text text-[14px] font-medium">피드백을 불러오고 있어요</p>
+  return <MarkedFeedback answer={attempt.answer} summary={d.summary} marks={validMarks(attempt.answer, d.highlights)} guide={d.guide} followUps={d.followUps} open={open} key={open ? 'latest' : 'past'} />
+}
+
+/**
+ * 형광펜 피드백 (새 구성): 한 줄 평가(제목 없이 16px 굵게) → 한 상자 안에 칸으로: 내 답변 인용(짚은 문장만 칠함, 설명은 형광펜에 올리거나 누르면 말풍선으로) → 이렇게도 쓸 수 있어요.
+ * 점수는 없다 (답변 여부는 사이드바의 완료 표시로)
+ */
+function MarkedFeedback({ answer, summary, marks, guide, followUps, open }: { answer: string; summary: string; marks: Highlight[]; guide: string; followUps: string[]; open: boolean }) {
+  // 카드마다 접힘이 기본: 제목+요약만 보이고, '상세 보기'를 누르면 나머지 칸이 요약 아래로 펼쳐진다. 접으면 상세가 사라지면서 형광펜 말풍선 상태도 함께 정리된다
+  // 가장 최근 피드백은 펼친 채로, 이전 차수는 요약만. 새 답변이 와서 이전 차수가 되면 key가 바뀌어 접힌 채로 다시 그린다
+  const [expanded, setExpanded] = useState(open)
+  const reduce = useReducedMotion()
+  const detailId = useId()
+  const toggle = (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-controls={detailId}
+      onClick={() => setExpanded((v) => !v)}
+      className="flex items-center gap-0.5 text-[13px] font-normal text-mute transition-colors outline-none hover:text-paper focus-visible:ring-2 focus-visible:ring-toss/40"
+    >
+      {expanded ? '접기' : '상세 보기'}
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+      </svg>
+    </button>
+  )
+  return (
+    <div className="text-[15px] leading-relaxed text-paper">
+      {/* 한 상자 안에서 칸만 나눈다 (옅은 구분선): 첫 느낌 → 내 답변(형광펜) → 다음 방향 → 꼬리 질문.
+          제목은 칸마다 왼쪽 위, 내 답변 칸 오른쪽 위에는 색 뜻 */}
+      <div className={`${CARD_BOX} divide-y divide-tint/[0.06] [&>*]:mx-4 [&>*]:px-0`}>
+        <section data-fb-top className={`${CARD} scroll-mt-[190px]`}>
+          <div className={CARD_HEAD}>
+            <h3 className={CARD_TITLE}>들어 보니 이랬어요</h3>
+            {toggle}
+          </div>
+          <p className={`${CARD_BODY} text-paper`}>{summary}</p>
+        </section>
         <AnimatePresence initial={false}>
-          {more && (
+          {expanded && (
+            // 높이 0↔auto: 요약 위는 그대로, 아래로만 늘어난다. 펼쳐진 뒤에는 overflow를 풀어 형광펜 말풍선이 잘리지 않게 한다
             <motion.div
-              key={more}
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25, ease: EASE }}
-              className="overflow-hidden"
+              key="detail"
+              id={detailId}
+              initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+              animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+              exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
+              transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}
             >
-              {more === 'follow' ? (
-                <ol className="space-y-2 pt-4 text-[14px] leading-relaxed text-soft">
-                  {d.followUps.map((q, i) => (
-                    <li key={q} className="flex items-baseline gap-3">
-                      <span className="text-mute tabular-nums">{i + 1}</span>
-                      <span className="min-w-0 flex-1">{q}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="pt-4 text-[15px] leading-relaxed whitespace-pre-wrap text-soft">{attempt.answer}</p>
-              )}
+              <div className="divide-y divide-tint/[0.06] [&>*]:mx-0 [&>*]:px-0">
+                <section data-mark-box className={CARD}>
+                  <div className={CARD_HEAD}>
+                    <h3 className={CARD_TITLE}>이 부분을 짚어 봤어요</h3>
+                    <div className="flex items-center gap-3 text-[12px] text-mute">
+                      {marks.length > 0 && (
+                        <span className="flex items-center gap-1.5">
+                          <span aria-hidden className="h-2.5 w-4" style={marker(MARK.alpha)} />
+                          {MARK.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <p className={`${CARD_BODY} whitespace-pre-wrap`}>
+                    <Marked text={answer} marks={marks} />
+                  </p>
+                </section>
+                {!isEmpty(guide) && (
+                  <section className={CARD}>
+                    <div className={CARD_HEAD}>
+                      <h3 className={CARD_TITLE}>다음엔 이렇게 해 보세요</h3>
+                    </div>
+                    <GuideSteps guide={guide} />
+                  </section>
+                )}
+                {followUps.length > 0 && (
+                  <section className={CARD}>
+                    <div className={CARD_HEAD}>
+                      <h3 className={CARD_TITLE}>이런 질문이 이어질 수 있어요</h3>
+                    </div>
+                    <ul className={`${CARD_BODY} space-y-1`}>
+                      {followUps.map((q, i) => (
+                        <li key={i} className="flex gap-2.5">
+                          <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-tint/25" />
+                          <span>{q}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
-    </section>
+    </div>
   )
 }
 
-/** 결과 안 섹션 제목: 형광 점 + 진한 글씨 (흰 배경에서도 형광이 살고, 글씨는 잘 읽히게) */
-function SectionTitle({ children }: { children: string }) {
+/**
+ * 다음 답변 방향: 줄마다 불릿 하나. 예시 문장은 그 아래 줄에 옅게 "예) …"로 보여 준다.
+ * "- …" 불릿과 예전 "1. 정의: …" 형식을 모두 받아, 앞의 표시와 단계 이름은 떼고 보여 준다
+ */
+function GuideSteps({ guide }: { guide: string }) {
+  // 줄마다 불릿 하나. "예)"로 시작하는 줄(또는 줄 안의 "예)" · 예전 "예시)" "예:")은 바로 앞 불릿의 예시로 붙인다
+  const lines: { todo: string; example: string | null }[] = []
+  for (const raw of guide.split('\n')) {
+    const line = raw.trim().replace(/^(?:-\s+|\d+\.\s*(?:[^:]{1,20}:\s*)?)/, '')
+    if (!line) continue
+    const own = line.match(/^(?:예시?\)|\(?예:)\s*(.+?)\)?$/)
+    if (own && lines.length > 0) {
+      lines[lines.length - 1].example = own[1]
+      continue
+    }
+    const inline = line.match(/^(.*?)\s*(?:예시?\)|\(?예:)\s*(.+?)\)?$/)
+    lines.push(inline && inline[1] ? { todo: inline[1], example: inline[2] } : { todo: line, example: null })
+  }
   return (
-    <h3 className="flex items-center gap-2 text-[15px] font-semibold text-paper">
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-grass" />
-      {children}
-    </h3>
-  )
-}
-
-/** 작성 칸 + STAR 가이드 */
-function Composer({ value, onChange, onSubmit, submitting }: { value: string; onChange: (v: string) => void; onSubmit: (e: FormEvent) => void; submitting: boolean }) {
-  return (
-    <form onSubmit={onSubmit} className="mt-8">
-      {/* STAR 가이드 */}
-      <div className="rounded-2xl border border-line bg-card px-5 py-4 shadow-card in-data-[theme=light]:border-transparent">
-        <p className="text-[13px] text-soft">
-          <span className="font-display font-medium tracking-[0.06em] text-paper">STAR</span>로 정리하면 전달이 쉬워요
-        </p>
-        <ol className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-          {STAR.map((s, i) => (
-            <li key={i} className="flex gap-2.5 text-[13px] leading-relaxed">
-              <span className="w-4 shrink-0 font-display font-semibold text-lime">{s.key}</span>
-              <span>
-                <span className="text-soft">{s.label}</span> <span className="text-mute">· {s.hint}</span>
+    <ul className={`${CARD_BODY} space-y-3`}>
+      {lines.map((l, i) => (
+        <li key={i} className="flex gap-2.5">
+          <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-tint/25" />
+          <span className="min-w-0">
+            {l.todo}
+            {/* 예시가 길어 줄이 바뀌면 "예)" 아래가 아니라 예시 글 시작점에 맞춰 이어진다 */}
+            {l.example && (
+              <span className="mt-1 flex gap-1 text-[12px] leading-normal text-mute">
+                <span className="shrink-0">예)</span>
+                <span className="min-w-0">{l.example.replace(/^"|"$/g, '')}</span>
               </span>
-            </li>
-          ))}
-        </ol>
-      </div>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
+/** 피드백 상자 바깥: 옅은 흰 바탕 + 1px 테두리만 (그림자는 입력창 전용이라 쓰지 않는다). 테두리는 ring 대신 border: 본문이 좌우를 잘라(overflow-x-clip) 바깥에 그리는 ring은 오른쪽이 잘린다. 칸 구분선은 좌우 여백만큼 안쪽에서 끝난다 */
+const CARD_BOX = 'rounded-2xl border border-tint/[0.08] bg-white/60'
+/** 상자 안 한 칸 */
+const CARD = 'px-4 py-4 text-[14px] leading-relaxed text-soft'
+/** 칸 제목: 파랑 (작은 글자라 읽히도록 한 단계 진한 하늘) */
+const CARD_TITLE = 'text-[12px] font-semibold text-[#1c7ed6]'
+/** 칸 제목 줄: 높이를 20px로 고정해, 오른쪽에 색 뜻이 있든 없든 본문 시작 위치가 같게 */
+const CARD_HEAD = 'flex h-5 items-center justify-between gap-3'
+/** 칸 본문: 제목 줄과 6px 띄운다 */
+const CARD_BODY = 'mt-1.5'
+
+/** 답변을 보낸 뒤: 빛이 지나가는 문구 한 줄 + 오른쪽 단계 점 4개. 문구는 2초마다 다음 단계로 (마지막에서 멈춤) */
+const STEPS = ['답변을 읽고 있어요', '좋은 점을 작성하고 있어요', '고칠 점을 작성하고 있어요', '예시 답변을 작성하고 있어요']
+function Thinking() {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => setStep((n) => Math.min(n + 1, STEPS.length - 1)), 2000)
+    return () => window.clearInterval(t)
+  }, [])
+  return (
+    <div role="status" aria-live="polite" className="flex items-center gap-3">
+      <motion.span key={step} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="shimmer-text text-[14px] font-medium">
+        {STEPS[step]}
+      </motion.span>
+      <span className="flex gap-1" aria-hidden>
+        {STEPS.map((_, i) => (
+          <span key={i} className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${i <= step ? 'bg-toss' : 'bg-tint/15'}`} />
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/**
+ * 바닥 입력창: 흰 둥근 상자 안에 글자칸(내용에 맞춰 늘어남, 화면 40%까지) + 아래 줄에 글자 수 · 마이크 · 보내기.
+ * Ctrl/⌘ + Enter로도 보낼 수 있다(안내 문구는 없음. 그냥 Enter는 줄바꿈: 면접 답변은 길어서).
+ */
+function ChatInput({ value, onChange, onSubmit, sending, first }: { value: string; onChange: (v: string) => void; onSubmit: (e?: FormEvent) => void; sending: boolean; first: boolean }) {
+  const speech = useSpeechInput(onChange)
+  const recording = speech.status !== 'idle'
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const speechLabel = speech.status === 'starting' ? '마이크 연결 중…' : speech.status === 'stopping' ? '입력 마무리 중…' : '듣고 있어요…'
+  const canSend = Boolean(value.trim()) && !sending && !recording
+  // 입력창 확대: 켜면 글자칸이 화면 65% 높이로 고정(위쪽으로만 늘어난다). 글자칸은 그대로 두고 높이만 바꾸며, 커서·스크롤은 전환 뒤 복원한다
+  const [big, setBig] = useState(false)
+  const reduce = useReducedMotion()
+  const keep = useRef<{ start: number; end: number; top: number } | null>(null)
+  const toggleBig = () => {
+    const el = textarea.current
+    if (el) {
+      keep.current = { start: el.selectionStart, end: el.selectionEnd, top: el.scrollTop }
+      if (!reduce) el.style.transition = 'height 200ms ease' // 전환은 토글할 때만 (글을 쓰는 중 늘어날 때는 바로)
+    }
+    setBig((v) => !v)
+  }
+
+  // 내용에 맞춰 높이를 늘리고(최대 화면 40%), 음성 입력 중에는 맨 아래를 보여 준다. 확대 중에는 65% 고정
+  useLayoutEffect(() => {
+    const el = textarea.current
+    if (!el) return
+    if (big) {
+      el.style.height = '65svh'
+    } else {
+      // 높이를 'auto'로 잰 뒤 이전 값으로 돌려놓고 새 값으로 바꿔야 줄어드는 전환도 보인다
+      const prev = el.style.height
+      el.style.height = 'auto'
+      const content = el.scrollHeight
+      el.style.height = prev
+      el.getBoundingClientRect()
+      el.style.height = `${Math.min(content, window.innerHeight * 0.4)}px`
+    }
+    if (recording) el.scrollTop = el.scrollHeight
+    const saved = keep.current
+    if (saved) {
+      keep.current = null
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(saved.start, saved.end)
+      el.scrollTop = saved.top
+    }
+  }, [value, recording, big])
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (canSend) onSubmit(event)
+      }}
+      className="relative rounded-3xl bg-card px-4 pt-3 pb-2.5 shadow-[0_0_0_1px_rgba(16,24,40,0.06),0_12px_32px_-12px_rgba(16,24,40,0.18)]"
+    >
+      {/* 확대 토글: 누를 때 글자칸이 포커스를 잃지 않게 mousedown을 막는다 */}
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={toggleBig}
+        aria-label={big ? '입력창 작게' : '입력창 크게'}
+        aria-pressed={big}
+        className="absolute top-1.5 right-2 grid h-8 w-8 place-items-center text-mute transition-colors outline-none hover:text-paper focus-visible:ring-2 focus-visible:ring-toss/40"
+      >
+        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d={big ? 'M10 14l-6 6M4 15v5h5M14 10l6-6M15 4h5v5' : 'M14 10l6-6M15 4h5v5M10 14l-6 6M9 20H4v-5'} />
+        </svg>
+      </button>
       <textarea
-        autoFocus
+        ref={textarea}
+        autoFocus={first}
+        rows={2}
         aria-label="답변"
-        placeholder="생각나는 대로 적어 보세요. 제출하면 바로 피드백을 드릴게요."
+        placeholder={first ? '생각나는 대로 적거나, 마이크를 눌러 말해 보세요.' : '더 나은 답변으로 다시 답해 보세요.'}
         value={value}
+        readOnly={recording || sending}
+        aria-describedby="speech-input-status"
         onChange={(e) => onChange(e.target.value)}
-        className="mt-4 block min-h-[min(36svh,320px)] w-full resize-y rounded-2xl border border-line bg-card px-5 py-4 shadow-card in-data-[theme=light]:border-transparent text-[16px] leading-[1.8] text-paper outline-none transition-colors placeholder:text-dim focus:border-mute in-data-[theme=light]:focus:border-transparent"
+        onTransitionEnd={(e) => {
+          if (e.propertyName === 'height') e.currentTarget.style.transition = ''
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) {
+            e.preventDefault()
+            onSubmit()
+          }
+        }}
+        className="thin-scroll block [&::-webkit-scrollbar-track]:mt-9 w-full resize-none bg-transparent pr-7 text-[16px] leading-relaxed text-paper outline-none placeholder:text-dim sm:text-[15px]"
       />
-      <div className="mt-3 flex items-center justify-between">
-        <span className="text-[12px] text-mute tabular-nums">{value.trim().length}자</span>
-        <div className="flex items-center gap-2">
+      <div className="mt-1.5 flex items-center justify-between gap-3">
+        <span className="text-[12px] text-mute tabular-nums">
+          {value.trim().length}자
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => (recording ? speech.stop() : speech.start(value))}
+            disabled={sending || speech.status === 'stopping'}
+            aria-label={recording ? '음성 입력 중지' : '마이크로 답변 입력'}
+            title={recording ? '음성 입력 중지' : '마이크로 답변 입력'}
+            aria-pressed={recording}
+            aria-describedby="speech-input-status"
+            className={`grid h-9 w-9 place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${recording ? 'text-toss' : 'text-soft hover:text-paper'}`}
+          >
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" />
+            </svg>
+          </button>
           <button
             type="submit"
-            disabled={!value.trim() || submitting}
-            className="rounded-xl bg-cta px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-30"
+            disabled={!canSend}
+            aria-label="보내기"
+            title="보내기"
+            className="grid h-9 w-9 place-items-center rounded-full bg-toss text-white transition-colors hover:bg-toss-hover disabled:cursor-not-allowed disabled:opacity-30"
           >
-            {submitting ? '분석 중…' : '제출하기'}
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
           </button>
         </div>
+      </div>
+      <div id="speech-input-status" role="status" aria-live="polite" aria-atomic="true" className={speech.error ? 'mt-1 text-[12px] leading-relaxed text-mute' : 'sr-only'}>
+        {speech.error || (recording ? speechLabel : '')}
       </div>
     </form>
   )
