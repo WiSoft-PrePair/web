@@ -53,7 +53,7 @@ export default function ServiceHome() {
   return (
     <ThemeRoot className="min-h-svh text-soft [--side:var(--gutter)] lg:[--side:clamp(40px,6.25vw,120px)]">
       <AppHeader layout="inset" />
-      <Panel>
+      <Panel className="app-panel-main">
       <motion.main
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}

@@ -101,6 +101,10 @@
   [data-theme="light"] .app-panel {
     margin: 52px 36px 0;
   }
+  /* 메인은 사이드바가 없어 판 여백이 그대로 보여서 조금 좁게 */
+  [data-theme="light"] .app-panel.app-panel-main {
+    margin: 52px 24px 0;
+  }
 }
 
 :root {

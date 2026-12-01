@@ -1,4 +1,4 @@
-import { motion, useAnimationFrame, useMotionValue, useScroll, useTransform } from 'motion/react'
+import { motion, useAnimationFrame, useMotionTemplate, useMotionValue, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import logoMark from '../assets/brand/logo-mark.webp'
@@ -7,18 +7,17 @@ import { BrandLogo } from '../components/auth'
 import Header from '../components/Header'
 import RevealText from '../components/RevealText'
 import { useSmoothScroll } from '../components/useSmoothScroll'
-import { FeedbackScreen, TextScreen, VideoScreen } from './landing/AppScreens'
-import { QuestionMock } from './landing/MockCards'
+import { TextScreen, VideoScreen } from './landing/AppScreens'
+import { LaptopPeri } from './landing/LaptopPeri'
 
 // 크기·간격은 buttersoft.io 실측값 기준 (index.css의 --gutter, --section-space 참고)
 const EASE = [0.22, 1, 0.36, 1] as const
 
 // 단계별 섹션명 + 한 줄 소개
 const STEPS: { title: string; desc: string; mock: ReactNode }[] = [
-  { title: '직무 맞춤 질문', desc: '직무와 분류를 고르면, 원할 때 바로 질문을 받아요. 하루 3개까지.', mock: <QuestionMock /> },
-  { title: '글로 답하는 텍스트 면접', desc: '오늘의 질문에 STAR 순서로 차근차근 답을 적어 봐요. 같은 질문에 다시 답한 기록도 모여요.', mock: <TextScreen /> },
-  { title: '이력서 기반 화상 면접', desc: '이력서를 올리면 내 경험에 맞춘 질문으로, AI 면접관과 말로 답하는 실전 연습을 해요.', mock: <VideoScreen /> },
-  { title: '답변마다 점수와 피드백', desc: '좋았던 점과 고칠 점, 더 나은 답변 예시까지 짚어 주고, 언제든 다시 찾아볼 수 있어요.', mock: <FeedbackScreen /> },
+  { title: '직무 맞춤 질문', desc: '연습할 질문 유형을 고르면,\n내 직무에 맞는 면접 질문을 받아요.', mock: <LaptopPeri /> },
+  { title: '텍스트 면접', desc: '받은 질문에 글로 답하면,\n답변 요약과 짚어볼 문장, 보완 방향을 보여줘요.', mock: <TextScreen /> },
+  { title: '화상 면접', desc: '원하면 이력서를 올려 내 경험에 맞춘 질문으로,\n카메라 앞에서 말로 답하고 답하는 모습까지 피드백을 받아요.', mock: <VideoScreen /> },
 ]
 
 const QUESTIONS = [
@@ -111,7 +110,8 @@ function Hero() {
 
 function Statement() {
   return (
-    <section className="relative z-10 flex min-h-[593px] items-start overflow-hidden px-[var(--gutter)] pt-[100px] pb-[60px] xl:pt-[max(386px,calc(100svh_-_max(min(80svh,56vw),720px)_+_40px))] xl:pb-20">
+    <section className="relative z-10 flex min-h-[593px] items-start overflow-hidden px-[var(--gutter)] pt-[100px] pb-[60px] xl:min-h-[100svh] xl:items-center xl:py-[120px]">
+      {/* 넓은 화면: 제목·설명·소개 글 묶음을 오로라 배경(이 구역) 세로 가운데에. 위아래 여백을 같게 둔다 */}
       {/* 앱 패널과 같은 은은한 하늘·연보라·살구빛 배경 */}
       <div
         aria-hidden
@@ -125,19 +125,19 @@ function Statement() {
           transition={{ duration: 0.9, ease: EASE }}
           className="text-[26px] leading-[1.35] font-bold tracking-tight break-keep xl:text-[3vw]"
         >
-          묻고, 듣고, 짚어 주는 AI 면접 파트너.
+          묻고, 듣고, 짚어 주는 AI 면접 파트너
           <br className="hidden xl:block" /> 실제 면접이 익숙해질 때까지
-          <br className="hidden xl:block" /> 프리페어가 함께 연습해요.
+          <br className="hidden xl:block" /> <span className="text-toss">PrePair</span>와 함께 연습해요.
         </motion.h2>
-        <p className="mt-6 max-w-[560px] text-[15px] leading-[1.6] text-mute xl:mt-7 xl:text-[17px]">
-          하루 한 문제, 차곡차곡 쌓인 연습이
+        <p className="mt-4.5 max-w-[560px] text-[15px] leading-[1.6] text-mute xl:mt-5.5 xl:text-[17px]">
+          오늘 다듬은 답 하나가
           <br />
-          면접 날의 자신감이 돼요.
+          면접장에서 꺼낼 내 이야기가 돼요.
         </p>
-        <div className="mt-16 flex flex-col gap-1.5 text-sm leading-[1.6] tracking-[-0.01em] text-soft break-keep xl:mt-[clamp(72px,6.25vw,120px)] xl:mr-[1.4vw] xl:ml-auto xl:w-fit xl:[&>p]:whitespace-nowrap xl:text-base">
-          <p>PrePair에서 관심 있는 분야의 면접 질문을 받아, 자주 나오는 질문부터 답하기 어려웠던 주제까지 연습할 수 있어요.</p>
-          <p>텍스트 면접에서는 글로 답변을 정리하고, 화상 면접에서는 카메라 앞에서 실제 면접처럼 소리 내어 답해 볼 수 있어요.</p>
-          <p>텍스트 답변에는 AI가 잘한 점과 보완할 점, 예시 답변을 알려 줘요. 피드백을 참고해 다시 답하고 이전 기록과 비교해 보세요.</p>
+        <div className="mt-16 flex flex-col gap-1.5 text-sm leading-[1.6] tracking-[-0.01em] text-soft break-keep xl:mt-[clamp(66px,calc(6.25vw-6px),114px)] xl:mr-[1.4vw] xl:ml-auto xl:w-fit xl:[&>p]:whitespace-nowrap xl:text-base">
+          <p>면접 준비는 대개 혼자 하게 돼요. PrePair는 그 과정을 처음부터 끝까지 함께하는 연습 상대가 되려고 해요.</p>
+          <p>내 직무에 맞춘 질문을 건네고, 내가 쓴 답을 꼼꼼히 읽고, 잘한 점과 보완할 점을 문장 위에 하나씩 짚어 줘요.</p>
+          <p>짚어 준 부분을 고쳐 다시 답하면 그 기록도 함께 남아서, 내 답이 어떻게 달라졌는지 한눈에 확인할 수 있어요.</p>
         </div>
       </div>
     </section>
@@ -168,16 +168,18 @@ function Step({ title, desc, mock, n, reverse }: (typeof STEPS)[number] & { n: n
         whileInView={{ opacity: 1 }}
         viewport={{ once: true, margin: '-10%' }}
         transition={{ duration: 1, ease: EASE }}
-        className="w-full max-w-[640px] lg:w-[54%] lg:max-w-none"
+        // 01(직접 체험)은 좁은 화면에서 제목·설명을 먼저 읽고 바로 아래에서 해 보도록 순서를 뒤로
+        className={`w-full max-w-[640px] lg:w-[54%] lg:max-w-none ${n === 1 ? 'order-2 lg:order-none' : ''}`}
       >
         {mock}
       </motion.div>
       <div className={`flex flex-col lg:w-[40%] ${reverse ? 'lg:items-end lg:text-right' : ''}`}>
-        {/* 번호(로고 글씨) · 제목 · 설명을 이미지 옆 세로 가운데에 */}
+        {/* 번호 · 제목 · 설명을 이미지 옆 세로 가운데에. 번호는 제목에 붙여 한 묶음, 설명은 두 줄 안팎 */}
         <div className="lg:my-auto">
-          <p className="font-['Fredoka'] text-[15px] font-semibold tracking-[0.02em] text-toss xl:text-[17px]">{String(n).padStart(2, '0')}</p>
-          <h3 className="mt-2 text-[20px] leading-[1.4] font-bold tracking-tight xl:text-[26px]">{title}</h3>
-          <p className="mt-3 max-w-[420px] text-[15px] leading-[1.65] text-balance break-keep text-mute xl:text-[17px]">{desc}</p>
+          {/* 둥근 "0"이 제목의 "직"보다 바깥으로 나와 보여 1px 안쪽으로 (눈으로 맞춤) */}
+          <p className="translate-x-px text-[14px] font-bold text-toss tabular-nums xl:text-[15px]">{String(n).padStart(2, '0')}</p>
+          <h3 className="mt-1.5 text-[22px] leading-[1.35] font-bold tracking-[-0.02em] xl:text-[30px]">{title}</h3>
+          <p className="mt-2.5 max-w-[420px] text-[15px] leading-[1.65] whitespace-pre-line text-balance break-keep text-mute xl:text-[17px]">{desc}</p>
         </div>
       </div>
     </div>
@@ -188,22 +190,55 @@ function Why() {
   return (
     <section className="relative z-10 bg-ink px-[var(--gutter)] pt-[100px] pb-14 xl:pt-[var(--section-space)] xl:pb-20">
       <RevealText
-        className="mx-auto max-w-[1060px] text-center text-balance text-lg leading-[1.5] font-medium tracking-[-0.01em] xl:text-[24px]"
+        className="mx-auto max-w-[1060px] text-center text-balance text-[22px] leading-[1.45] font-semibold tracking-[-0.02em] xl:text-[32px]"
         text="면접장에는 혼자 들어가지만, 준비까지 혼자 할 필요는 없습니다."
       />
-      {/* 슬로건: 로고 글씨(Fredoka) + 토스 파랑 PRE · PAIR = PREPAIR, 사이 글자는 연한 회색 */}
-      <motion.p
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-10%' }}
-        transition={{ duration: 0.9, ease: EASE }}
-        className="mt-3 text-center font-['Fredoka'] text-[clamp(22px,7vw,34px)] whitespace-nowrap leading-[1.1] font-semibold tracking-[-0.01em] xl:mt-4 xl:text-[72px]"
-      >
-        <span className="text-toss">PRE</span>
-        <span className="text-[#c9d0d8]">PARE WITH YOUR </span>
-        <span className="text-toss">PAIR</span>
-      </motion.p>
+      <Slogan />
     </section>
+  )
+}
+
+/** 슬로건: 로고 글씨(Fredoka). PRE · PAIR는 토스 파랑 단색, 사이 글자는 연한 회색.
+ *  스크롤하면 사이 글자가 접혀 사라지고 PRE와 PAIR가 붙어 PREPAIR가 된다 (움직임 줄이기면 그대로) */
+function Slogan() {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const mid = useRef<HTMLSpanElement>(null)
+  const reduce = useReducedMotion()
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.75', 'start 0.3'] })
+  const fold = useTransform(scrollYProgress, [0.2, 1], [1, 0])
+  const width = useMotionTemplate`calc(var(--w) * ${fold})`
+  // 사이 글자의 원래 폭을 재 두고, 접힘 비율(fold)을 곱해 폭을 줄인다
+  useLayoutEffect(() => {
+    const el = mid.current
+    if (!el) return
+    const measure = () => el.style.setProperty('--w', `${(el.firstElementChild as HTMLElement).offsetWidth}px`)
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
+  const grad = 'text-toss'
+
+  return (
+    <motion.p
+      ref={ref}
+      aria-label="PREPARE WITH YOUR PAIR"
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-10%' }}
+      transition={{ duration: 0.9, ease: EASE }}
+      className="mt-3 flex justify-center font-['Fredoka'] text-[clamp(22px,7vw,34px)] whitespace-nowrap leading-[1.1] font-semibold tracking-[-0.01em] xl:mt-4 xl:text-[72px]"
+    >
+      <span aria-hidden className={grad}>PRE</span>
+      <motion.span
+        ref={mid}
+        aria-hidden
+        style={reduce ? undefined : { width, opacity: fold }}
+        className="inline-block overflow-hidden text-[#c9d0d8]"
+      >
+        <span className="inline-block whitespace-pre">PARE WITH YOUR </span>
+      </motion.span>
+      <span aria-hidden className={grad}>PAIR</span>
+    </motion.p>
   )
 }
 
@@ -234,7 +269,7 @@ function Cta() {
         <h2 className="text-xl leading-[1.4] font-bold tracking-tight xl:text-[33px]">면접 준비, 오늘부터 시작해 볼까요?</h2>
         <p className="mt-2 text-sm leading-[1.4] text-mute xl:text-base">관심 있는 분야의 질문을 받아 보고, 내 답변에 대한 피드백을 확인해 보세요.</p>
         <Link
-          to="/login"
+          to="/app"
           className="mt-8 inline-flex items-center gap-1.5 rounded-full bg-toss px-7 py-3 font-['Fredoka'] text-[16px] font-semibold tracking-[0.02em] text-white transition-colors duration-300 hover:bg-toss-hover xl:mt-10 xl:text-[18px]"
         >
           START NOW

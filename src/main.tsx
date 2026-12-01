@@ -20,10 +20,11 @@ const router = createBrowserRouter([
   { path: '/auth/kakao/callback', lazy: page(() => import('./pages/KakaoCallback')) },
   { path: '/privacy', lazy: page(() => import('./pages/Policy')) },
   { path: '/terms', lazy: page(() => import('./pages/Policy')) },
+  // 메인은 로그인 없이 볼 수 있다. 면접 화면 등 아래 화면은 누르면 로그인으로 보낸 뒤 돌아온다
+  { path: '/app', lazy: page(() => import('./pages/ServiceHome')) },
   {
     element: <RequireAuth />,
     children: [
-      { path: '/app', lazy: page(() => import('./pages/ServiceHome')) },
       {
         // 텍스트 면접: 사이드바(목록)는 그대로 두고 오른쪽만 바뀐다
         path: '/app/answer',

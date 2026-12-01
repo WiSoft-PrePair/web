@@ -54,8 +54,11 @@ export default function Login() {
     <AuthShell header={false}>
       {/* 로그인만 전체를 90% 크기로 (넓은 화면만. 모바일은 입력칸 글씨가 16px 아래로 내려가면 iOS가 확대하므로 그대로) */}
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="sm:mx-auto sm:max-w-[400px] sm:[zoom:0.9]">
+        {/* 로고를 누르면 메인으로 (메인은 로그인 없이 볼 수 있다) */}
         <h1 className="flex justify-center">
-          <BrandLogo size={34} />
+          <Link to="/app" aria-label="PrePair 메인으로" className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-toss/40">
+            <BrandLogo size={34} />
+          </Link>
         </h1>
 
         <form onSubmit={onSubmit} className="mt-10 space-y-3">

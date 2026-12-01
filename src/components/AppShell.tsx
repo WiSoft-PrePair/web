@@ -34,8 +34,8 @@ export function AppShell({ children, wide = false, header = 'centered' }: { chil
 }
 
 /** 본문 판: 라이트에서는 헤더 아래 둥근 큰 판(index.css .app-panel), 다크에서는 아무 효과 없음 */
-export function Panel({ children }: { children: ReactNode }) {
-  return <div className="app-panel">{children}</div>
+export function Panel({ className = '', children }: { className?: string; children: ReactNode }) {
+  return <div className={`app-panel ${className}`}>{children}</div>
 }
 
 /** 준비 중 안내: soon(이름)을 부르면 화면 아래 가운데에 잠깐 떴다 사라진다. toast는 화면 어딘가에 한 번 렌더한다 */
@@ -75,6 +75,7 @@ export function AppHeader({ layout = 'centered' }: { layout?: 'centered' | 'inse
     inset: 'pl-[calc(var(--gutter)+16px)] pr-[calc(var(--gutter)+12px)] lg:pl-14 lg:pr-[68px]',
   }[layout]
   const navigate = useNavigate()
+  const member = useMember()
   const { soon, toast } = useSoon()
   // 맨 위에서는 헤더가 바탕과 하나로 보이고, 내리면 반투명 바탕 + 아래 구분선으로 본문과 갈라진다
   const [scrolled, setScrolled] = useState(false)
@@ -96,7 +97,17 @@ export function AppHeader({ layout = 'centered' }: { layout?: 'centered' | 'inse
             <img src={logoMark} alt="" width={24} height={24} className="h-6 w-6" />
             PREPAIR
           </Link>
-          {/* 오른쪽: 알림(준비 중) · 내 메뉴 */}
+          {/* 오른쪽: 비로그인이면 로그인·회원가입 글자 링크만(튀지 않게 아이콘과 같은 회색), 로그인하면 알림(준비 중) · 내 메뉴 */}
+          {!member ? (
+            <nav aria-label="계정" className="flex items-center gap-5 text-[13px] leading-none font-medium text-sub">
+              <Link to="/login?next=%2Fapp" className="transition-colors hover:text-paper">
+                로그인
+              </Link>
+              <Link to="/signup" className="transition-colors hover:text-paper">
+                회원가입
+              </Link>
+            </nav>
+          ) : (
           <div className="-mr-1.5 flex items-center gap-3">
             <IconButton label="알림" onClick={() => soon('알림')}>
               {/* 종 */}
@@ -106,6 +117,7 @@ export function AppHeader({ layout = 'centered' }: { layout?: 'centered' | 'inse
             </IconButton>
             <ProfileMenu onLogout={() => logout().then(() => navigate('/login', { replace: true }))} onWithdraw={() => soon('회원 탈퇴')} />
           </div>
+          )}
         </div>
       </header>
       {toast}
