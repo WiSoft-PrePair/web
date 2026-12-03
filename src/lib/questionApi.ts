@@ -75,7 +75,7 @@ export async function submitAnswer(questionId: string, answer: string, onChunk?:
   let result = null as Answer | null
   try {
     await stream(`${BASE}/${questionId}/answers/stream`, { answer }, (event, data) => {
-      if (event === 'chunk') onChunk?.(data)
+      if (event === 'chunk') onChunk?.((JSON.parse(data) as { text: string }).text)
       if (event === 'done') result = fromDetail((JSON.parse(data) as { data: AnswerDetailRaw }).data)
       if (event === 'error') {
         const e = JSON.parse(data) as { code?: string; message?: string }

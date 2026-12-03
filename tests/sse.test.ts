@@ -32,6 +32,9 @@ test('\\r\\n 줄 끝이 둘로 나뉘어 와도 같다', () => {
   for (let i = 1; i < crlf.length; i++) assert.deepEqual(run([crlf.slice(0, i), crlf.slice(i)]), EXPECTED)
 })
 
-test('글자 앞 공백은 실제 내용이라 지우지 않고, 빈 줄이 오기 전 이벤트는 내보내지 않는다', () => {
-  assert.deepEqual(run(['event:chunk\ndata: 답변\n\nevent:chunk\ndata:끝나지 않음']), [['chunk', ' 답변']])
+test('콜론 뒤 공백은 한 칸만 지우고(두 칸이면 한 칸 남음), 빈 줄이 오기 전 이벤트는 내보내지 않는다', () => {
+  assert.deepEqual(run(['event: chunk\ndata: 답변\n\nevent:chunk\ndata:  답변\n\nevent:chunk\ndata:끝나지 않음']), [
+    ['chunk', '답변'],
+    ['chunk', ' 답변'],
+  ])
 })
