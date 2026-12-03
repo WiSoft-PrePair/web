@@ -1,11 +1,13 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import periFace from '../assets/brand/peri.webp'
 import { useSpeechInput } from '../components/useSpeechInput'
 import { ApiError } from '../lib/api'
+import { parsePartialJson } from '../lib/partialJson'
 import { type Answer, fetchAnswers, fetchQuestion, type Highlight, type QuestionDetail, submitAnswer } from '../lib/questionApi'
+import { type Parts, size, slice, useTyped } from '../lib/useTyped'
 import { useAnswerOutlet } from './AnswerList'
 
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -104,6 +106,15 @@ function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answe
   }, [open])
   // 보내는 중인 답변 (페리가 살펴보는 동안 내 말풍선으로 먼저 보여 준다)
   const [pending, setPending] = useState<string | null>(null)
+  const [live, setLive] = useState('') // 만들어지는 중인 피드백 (서버가 보낸 조각을 이어 붙인 JSON 글자)
+  const [fresh, setFresh] = useState<string | null>(null) // 이 화면에서 막 도착한 답변 id: 형광펜을 긋는 효과로 칠한다
+  const [doneId, setDoneId] = useState<string | null>(null) // 서버 저장은 끝났지만 글자를 아직 다 못 보여 준 답변 id
+  // 글자는 조각이 오는 대로가 아니라 경과 시간으로 한 글자씩 보여 준다. 저장이 끝나도 다 보여 줄 때까지 같은 자리에서 이어 가고, 그 뒤에 확정 피드백(형광펜)으로 바꾼다
+  const parts = useMemo(() => feedbackParts(live), [live])
+  const total = size(parts)
+  const typed = useTyped(total, !!reduce)
+  const typing = doneId !== null && typed < total ? doneId : null
+  const view = liveView(parts, typed, pending !== null || typing !== null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const attemptCount = attempts.length + (pending ? 1 : 0)
   const showAttemptNav = !navB && attemptCount > 0
@@ -217,10 +228,14 @@ function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answe
     setShowNew(false)
     setDraft('')
     setSubmitError(null)
-    const send = submitAnswer(record.id, text)
+    setLive('')
+    setDoneId(null)
+    const send = submitAnswer(record.id, text, (chunk) => setLive((prev) => prev + chunk))
     send
       .then((a) => {
         setAttempts((prev) => [...prev, a])
+        setFresh(a.id)
+        setDoneId(a.id)
         setWatching(true) // 새 피드백이 도착했다
         refresh() // 사이드바의 답변 완료 표시를 새로
       })
@@ -295,12 +310,12 @@ function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answe
             }}
             className={`space-y-6 ${i > 0 ? 'mt-14' : ''}`}
           >
-            {/* 피드백이 아래에 내 답변을 다시 보여 주므로, 그때는 말풍선을 2줄만 보이게 접는다 */}
-            <MyMessage collapsible lines={a.feedback ? 2 : 3} meta={longDate(a.date)}>
+            {/* 피드백이 아래에 내 답변을 다시 보여 주므로 말풍선은 2줄로 접는다. 방금 쓴 답변은 다음 답변을 보내기 전까지 펼쳐 두어, 글자를 보여 주는 중에도 화면이 움직이지 않게 한다 */}
+            <MyMessage collapsible={a.id !== fresh || pending !== null} lines={a.feedback ? 2 : 3} meta={a.id === typing ? '방금' : longDate(a.date)}>
               {a.answer}
             </MyMessage>
             <PeriMessage>
-              <Feedback attempt={a} open={i === attempts.length - 1} />
+              {a.id === typing ? <LiveFeedback answer={a.answer} view={view} /> : <Feedback attempt={a} open={i === attempts.length - 1 && pending === null} sweep={a.id === fresh && i === attempts.length - 1 && pending === null} />}
             </PeriMessage>
             {navB && attempts.length > 1 && <AttemptNav attempts={attempts} cur={i} go={go} />}
           </section>
@@ -314,7 +329,7 @@ function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answe
           >
             <MyMessage meta="방금">{pending}</MyMessage>
             <PeriMessage>
-              <Thinking />
+              <LiveFeedback answer={pending} view={view} />
             </PeriMessage>
           </section>
         )}
@@ -548,7 +563,7 @@ const validMarks = (text: string, list: Highlight[]) => {
 }
 
 /** 페리가 인용한 내 답변: 짚은 구간만 연한 노랑 형광펜. 글자색은 모두 같고 형광펜으로만 강조. 올리거나 누르면 평가 말풍선 */
-function Marked({ text, marks }: { text: string; marks: Highlight[] }) {
+function Marked({ text, marks, sweep = false }: { text: string; marks: Highlight[]; sweep?: boolean }) {
   // 설명 말풍선: 마우스를 올리거나(hover) 키보드·터치로 포커스하면(focus) 연다. 한 번에 하나만: 마우스를 올린 쪽이 우선
   const [hovered, setHovered] = useState<number | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
@@ -562,7 +577,7 @@ function Marked({ text, marks }: { text: string; marks: Highlight[] }) {
   // 형광펜 구간 사이사이는 일반 글자로 이어 붙인다
   const parts: ReactNode[] = []
   let pos = 0
-  for (const m of marks) {
+  for (const [i, m] of marks.entries()) {
     if (m.start > pos) parts.push(<span key={`t${pos}`}>{text.slice(pos, m.start)}</span>)
     const open = (hovered ?? focused) === m.start
     parts.push(
@@ -572,8 +587,9 @@ function Marked({ text, marks }: { text: string; marks: Highlight[] }) {
           onFocus={() => setFocused(m.start)}
           onBlur={() => setFocused(null)}
           // 커서는 기본 화살표 그대로, 올리거나 포커스하면 형광펜만 한 단계 진해져 반응한다는 걸 알린다
-          className="cursor-default bg-transparent text-inherit outline-none focus-visible:ring-2 focus-visible:ring-toss/40"
-          style={marker(open ? MARK.on : MARK.alpha)}
+          // sweep: 막 도착한 피드백이면 왼쪽에서 오른쪽으로 펜을 긋듯 칠한다. 여러 개면 앞에서부터 조금씩 늦게
+          className={`cursor-default bg-transparent text-inherit outline-none focus-visible:ring-2 focus-visible:ring-toss/40 ${sweep ? 'mark-sweep' : ''}`}
+          style={{ ...marker(open ? MARK.on : MARK.alpha), ...(sweep && { animationDelay: `${i * 180}ms` }) }}
         >
           {text.slice(m.start, m.end)}
         </mark>
@@ -653,22 +669,72 @@ const longDate = (d: string) => {
 const isEmpty = (v: string) => !v.trim() || /^(없음|없습니다|해당 없음)\.?$/.test(v.trim())
 
 /** 페리의 피드백: 한 줄 평가 + 형광펜 상자. 형광펜이 0개여도 같은 화면 (짚을 곳이 없으면 칠만 없다) */
-function Feedback({ attempt, open }: { attempt: Answer; open: boolean }) {
+function Feedback({ attempt, open, sweep = false }: { attempt: Answer; open: boolean; sweep?: boolean }) {
   const d = attempt.feedback
-  if (!d) return <p className="shimmer-text text-[14px] font-medium">피드백을 불러오고 있어요</p>
-  return <MarkedFeedback answer={attempt.answer} summary={d.summary} marks={validMarks(attempt.answer, d.highlights)} guide={d.guide} followUps={d.followUps} open={open} key={open ? 'latest' : 'past'} />
+  if (!d) return <p className="shimmer-text text-[14px] font-medium">불러오는 중입니다.</p>
+  return <MarkedFeedback answer={attempt.answer} summary={d.summary} marks={validMarks(attempt.answer, d.highlights)} guide={d.guide} followUps={d.followUps} open={open} sweep={sweep} key={open ? 'latest' : 'past'} />
+}
+
+type Caret = 'summary' | 'guide' | 'followUps' | null
+type LiveView = Parts & { caret: Caret; wait: boolean; mark: boolean }
+
+/** 지금까지 온 조각을 덜 끝난 JSON으로 읽어 칸별 글로. ready: 한 줄 평이 끝났다(다음 칸 키가 보였다) */
+function feedbackParts(text: string): Parts & { ready: boolean } {
+  const raw = parsePartialJson(text) as { summary?: unknown; comments?: unknown; guide?: unknown; followUps?: unknown } | undefined
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  return {
+    summary: str(raw?.summary),
+    guide: str(raw?.guide),
+    followUps: Array.isArray(raw?.followUps) ? raw.followUps.map(str).filter(Boolean) : [],
+    ready: raw?.comments !== undefined || raw?.guide !== undefined,
+  }
+}
+
+/** 칸에 본문이 생겼는지: '-'·'예)'만 온 줄은 본문이 아니고, '없음' 같은 말도 칸을 열지 않는다 */
+const hasBody = (g: string) =>
+  !isEmpty(g) && g.split('\n').some((l) => l.trim().replace(/^(?:-\s*|\d+\.\s*)/, '').replace(/^\(?예시?[):]?\s*/, '').trim() !== '')
+
+/** 앞에서 n글자만 보이는 상태: 커서는 지금 쓰는 칸 끝(active일 때만), mark는 한 줄 평을 다 보여 줘서 '짚어 봤어요' 칸을 열 때, wait는 그 칸에서 짚을 부분을 고르는 구간 */
+function liveView(parts: Parts & { ready: boolean }, n: number, active: boolean): LiveView {
+  const s = slice(parts, n)
+  const guide = hasBody(s.guide) ? s.guide : ''
+  const mark = parts.ready && !!s.summary && s.summary === parts.summary
+  const caret: Caret = !active ? null : s.followUps.length ? 'followUps' : guide ? 'guide' : s.summary && !mark ? 'summary' : null
+  const wait = active && mark && !guide && !s.followUps.length
+  return { summary: s.summary, guide, followUps: s.followUps, caret, wait, mark }
+}
+
+/**
+ * 만들어지는 중인 피드백: 위에서 정한 만큼의 글자를 같은 카드에 채워 간다. 아직 보여 줄 게 없으면 단계 문구.
+ * 형광펜은 서버가 위치를 확정한 뒤(done)에만 칠한다. 글자를 다 보여 준 다음 확정 피드백으로 바뀌고, 그때 펜으로 긋듯 한 번 칠해진다(sweep)
+ */
+function LiveFeedback({ answer, view }: { answer: string; view: LiveView }) {
+  if (!view.summary && !view.guide && !view.followUps.length) return <Thinking />
+  return <MarkedFeedback answer={answer} summary={view.summary} marks={[]} guide={view.guide} followUps={view.followUps} open live={view} />
+}
+
+/** 글을 쓰는 중임을 알리는 깜빡이는 세로 막대 (글자 색) */
+function Caret() {
+  return <span aria-hidden className="caret" />
 }
 
 /**
  * 형광펜 피드백 (새 구성): 한 줄 평가(제목 없이 16px 굵게) → 한 상자 안에 칸으로: 내 답변 인용(짚은 문장만 칠함, 설명은 형광펜에 올리거나 누르면 말풍선으로) → 이렇게도 쓸 수 있어요.
  * 점수는 없다 (답변 여부는 사이드바의 완료 표시로)
  */
-function MarkedFeedback({ answer, summary, marks, guide, followUps, open }: { answer: string; summary: string; marks: Highlight[]; guide: string; followUps: string[]; open: boolean }) {
+function MarkedFeedback({ answer, summary, marks, guide, followUps, open, sweep = false, live }: { answer: string; summary: string; marks: Highlight[]; guide: string; followUps: string[]; open: boolean; sweep?: boolean; live?: LiveView }) {
   // 카드마다 접힘이 기본: 제목+요약만 보이고, '상세 보기'를 누르면 나머지 칸이 요약 아래로 펼쳐진다. 접으면 상세가 사라지면서 형광펜 말풍선 상태도 함께 정리된다
   // 가장 최근 피드백은 펼친 채로, 이전 차수는 요약만. 새 답변이 와서 이전 차수가 되면 key가 바뀌어 접힌 채로 다시 그린다
   const [expanded, setExpanded] = useState(open)
   const reduce = useReducedMotion()
   const detailId = useId()
+  // 글을 쓰는 중에 새로 생기는 칸(다음 방향·꼬리 질문)만 펼치며 나타난다. 처음부터 있던 칸은 그대로 (아래 AnimatePresence initial={false})
+  const unfold = (sec: number) =>
+    ({
+      initial: { height: 0, opacity: 0, overflow: 'hidden' },
+      animate: { height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } },
+      transition: { duration: reduce ? 0 : sec, ease: EASE },
+    }) as const
   const toggle = (
     <button
       type="button"
@@ -693,7 +759,10 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, open }: { an
             <h3 className={CARD_TITLE}>들어 보니 이랬어요</h3>
             {toggle}
           </div>
-          <p className={`${CARD_BODY} text-paper`}>{summary}</p>
+          <p className={`${CARD_BODY} text-paper`}>
+            {summary || <span className="shimmer-text">정리하는 중입니다.</span>}
+            {live?.caret === 'summary' && <Caret />}
+          </p>
         </section>
         <AnimatePresence initial={false}>
           {expanded && (
@@ -707,45 +776,72 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, open }: { an
               transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}
             >
               <div className="divide-y divide-tint/[0.06] [&>*]:mx-0 [&>*]:px-0">
-                <section data-mark-box className={CARD}>
-                  <div className={CARD_HEAD}>
-                    <h3 className={CARD_TITLE}>이 부분을 짚어 봤어요</h3>
-                    <div className="flex items-center gap-3 text-[12px] text-mute">
-                      {marks.length > 0 && (
-                        <span className="flex items-center gap-1.5">
-                          <span aria-hidden className="h-2.5 w-4" style={marker(MARK.alpha)} />
-                          {MARK.label}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <p className={`${CARD_BODY} whitespace-pre-wrap`}>
-                    <Marked text={answer} marks={marks} />
-                  </p>
-                </section>
-                {!isEmpty(guide) && (
-                  <section className={CARD}>
-                    <div className={CARD_HEAD}>
-                      <h3 className={CARD_TITLE}>다음엔 이렇게 해 보세요</h3>
-                    </div>
-                    <GuideSteps guide={guide} />
-                  </section>
-                )}
-                {followUps.length > 0 && (
-                  <section className={CARD}>
-                    <div className={CARD_HEAD}>
-                      <h3 className={CARD_TITLE}>이런 질문이 이어질 수 있어요</h3>
-                    </div>
-                    <ul className={`${CARD_BODY} space-y-1`}>
-                      {followUps.map((q, i) => (
-                        <li key={i} className="flex gap-2.5">
-                          <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-tint/25" />
-                          <span>{q}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                {/* 칸을 감싼 래퍼가 divide·mx 규칙의 대상이 되므로, 안쪽 칸의 좌우 패딩은 [&>*]:px-0으로 지운다 (안 그러면 세 칸 중 이 칸들만 안쪽으로 들어간다) */}
+                <AnimatePresence initial={false}>
+                  {(!live || live.mark) && (
+                    <motion.div key="mark" {...unfold(0.4)} className="[&>*]:px-0">
+                      <section data-mark-box className={CARD}>
+                        <div className={CARD_HEAD}>
+                          <h3 className={CARD_TITLE}>이 부분을 짚어 봤어요</h3>
+                          <div className="flex items-center gap-3 text-[12px] text-mute">
+                            {marks.length > 0 && (
+                              <span className="flex items-center gap-1.5">
+                                <span aria-hidden className="h-2.5 w-4" style={marker(MARK.alpha)} />
+                                {MARK.label}
+                              </span>
+                            )}
+                            <AnimatePresence initial={false}>
+                              {live?.wait && (
+                                <motion.span key="wait" exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} className="shimmer-text font-medium">
+                                  짚을 부분을 찾는 중입니다.
+                                </motion.span>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        </div>
+                        {/* 글을 쓰는 중에 처음 나타날 때만: 칸이 펼쳐진 뒤 내 답변이 위에서 아래로 드러난다 (--rv: 마스크 경계 위치) */}
+                        <motion.p
+                          initial={live ? { '--rv': 0 } : false}
+                          animate={live ? { '--rv': 120 } : undefined}
+                          transition={{ duration: reduce ? 0 : 0.6, delay: reduce ? 0 : 0.3, ease: 'easeOut' }}
+                          className={`${CARD_BODY} whitespace-pre-wrap ${live ? 'reveal-mask' : ''}`}
+                        >
+                          <Marked text={answer} marks={marks} sweep={sweep} />
+                        </motion.p>
+                      </section>
+                    </motion.div>
+                  )}
+                  {!isEmpty(guide) && (
+                    <motion.div key="guide" {...unfold(0.25)} className="[&>*]:px-0">
+                      <section className={CARD}>
+                        <div className={CARD_HEAD}>
+                          <h3 className={CARD_TITLE}>다음엔 이렇게 해 보세요</h3>
+                        </div>
+                        <GuideSteps guide={guide} caret={live?.caret === 'guide'} />
+                      </section>
+                    </motion.div>
+                  )}
+                  {followUps.length > 0 && (
+                    <motion.div key="followUps" {...unfold(0.25)} className="[&>*]:px-0">
+                      <section className={CARD}>
+                        <div className={CARD_HEAD}>
+                          <h3 className={CARD_TITLE}>이런 질문이 이어질 수 있어요</h3>
+                        </div>
+                        <ul className={`${CARD_BODY} space-y-1`}>
+                          {followUps.map((q, i) => (
+                            <li key={i} className="flex gap-2.5">
+                              <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-tint/25" />
+                              <span>
+                                {q}
+                                {live?.caret === 'followUps' && i === followUps.length - 1 && <Caret />}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </motion.div>
           )}
@@ -759,12 +855,12 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, open }: { an
  * 다음 답변 방향: 줄마다 불릿 하나. 예시 문장은 그 아래 줄에 옅게 "예) …"로 보여 준다.
  * "- …" 불릿과 예전 "1. 정의: …" 형식을 모두 받아, 앞의 표시와 단계 이름은 떼고 보여 준다
  */
-function GuideSteps({ guide }: { guide: string }) {
+function GuideSteps({ guide, caret = false }: { guide: string; caret?: boolean }) {
   // 줄마다 불릿 하나. "예)"로 시작하는 줄(또는 줄 안의 "예)" · 예전 "예시)" "예:")은 바로 앞 불릿의 예시로 붙인다
   const lines: { todo: string; example: string | null }[] = []
   for (const raw of guide.split('\n')) {
     const line = raw.trim().replace(/^(?:-\s+|\d+\.\s*(?:[^:]{1,20}:\s*)?)/, '')
-    if (!line) continue
+    if (!line || /^(?:-|예시?\)?)$/.test(line)) continue // 글이 오는 중이라 표시만 온 줄은 건너뛴다
     const own = line.match(/^(?:예시?\)|\(?예:)\s*(.+?)\)?$/)
     if (own && lines.length > 0) {
       lines[lines.length - 1].example = own[1]
@@ -780,11 +876,15 @@ function GuideSteps({ guide }: { guide: string }) {
           <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-tint/25" />
           <span className="min-w-0">
             {l.todo}
+            {caret && !l.example && i === lines.length - 1 && <Caret />}
             {/* 예시가 길어 줄이 바뀌면 "예)" 아래가 아니라 예시 글 시작점에 맞춰 이어진다 */}
             {l.example && (
               <span className="mt-1 flex gap-1 text-[12px] leading-normal text-mute">
                 <span className="shrink-0">예)</span>
-                <span className="min-w-0">{l.example.replace(/^"|"$/g, '')}</span>
+                <span className="min-w-0">
+                  {l.example.replace(/^"|"$/g, '')}
+                  {caret && i === lines.length - 1 && <Caret />}
+                </span>
               </span>
             )}
           </span>
@@ -805,24 +905,22 @@ const CARD_HEAD = 'flex h-5 items-center justify-between gap-3'
 /** 칸 본문: 제목 줄과 6px 띄운다 */
 const CARD_BODY = 'mt-1.5'
 
-/** 답변을 보낸 뒤: 빛이 지나가는 문구 한 줄 + 오른쪽 단계 점 4개. 문구는 2초마다 다음 단계로 (마지막에서 멈춤) */
-const STEPS = ['답변을 읽고 있어요', '좋은 점을 작성하고 있어요', '고칠 점을 작성하고 있어요', '예시 답변을 작성하고 있어요']
+/** 답변을 보낸 뒤: 도는 링 + 빛이 지나가는 문구. 문구는 2초마다 번갈아 바뀐다 (모션 줄이기면 링도 멈추고 첫 문구 고정) */
+const WAITS = ['답변을 분석하고 있습니다.', '피드백을 작성하는 중입니다.']
 function Thinking() {
+  const reduce = useReducedMotion()
   const [step, setStep] = useState(0)
   useEffect(() => {
-    const t = window.setInterval(() => setStep((n) => Math.min(n + 1, STEPS.length - 1)), 2000)
+    if (reduce) return
+    const t = window.setInterval(() => setStep((n) => (n + 1) % WAITS.length), 2000)
     return () => window.clearInterval(t)
-  }, [])
+  }, [reduce])
   return (
-    <div role="status" aria-live="polite" className="flex items-center gap-3">
-      <motion.span key={step} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="shimmer-text text-[14px] font-medium">
-        {STEPS[step]}
+    <div role="status" aria-live="polite" className="flex items-center gap-2">
+      <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-tint/15 border-t-toss motion-reduce:animate-none" />
+      <motion.span key={step} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : 0.25 }} className="shimmer-text text-[14px] font-medium">
+        {WAITS[reduce ? 0 : step]}
       </motion.span>
-      <span className="flex gap-1" aria-hidden>
-        {STEPS.map((_, i) => (
-          <span key={i} className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${i <= step ? 'bg-toss' : 'bg-tint/15'}`} />
-        ))}
-      </span>
     </div>
   )
 }

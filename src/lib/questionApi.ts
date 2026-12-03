@@ -1,5 +1,5 @@
 import type { Tag } from '../data/questions'
-import { api } from './api'
+import { api, ApiError, stream } from './api'
 import { instantDate, type QuestionItem, type QuestionPreviewRaw, shortDate, TAG_CODE, type TagCode, tagName, toItem } from './questionMap'
 
 /** interview-service 텍스트 면접 질문 API (응답 JSON은 snake_case). 모두 로그인 필요 (게이트웨이가 토큰을 읽어 X-User-Id를 붙인다) */
@@ -67,6 +67,25 @@ export async function fetchAnswers(questionId: string): Promise<Answer[]> {
   return r.map(fromDetail)
 }
 
-/** 답변 제출: 서버가 피드백까지 만들어 바로 돌려준다 (AI 호출이라 몇 초 걸린다) */
-export const submitAnswer = async (questionId: string, answer: string) =>
-  fromDetail(await api<AnswerDetailRaw>(`${BASE}/${questionId}/answers`, { method: 'POST', body: { answer }, auth: true }))
+/**
+ * 답변 제출: 서버가 피드백을 조각(chunk)으로 흘려보내다가, 저장까지 끝나면 done으로 완성본을 준다 (AI 호출이라 몇 초 걸린다).
+ * 조각은 피드백 JSON을 잘게 자른 글자라, onChunk로 넘겨 화면이 미리 그리게 한다. 도중 실패는 error 이벤트로 온다
+ */
+export async function submitAnswer(questionId: string, answer: string, onChunk?: (text: string) => void): Promise<Answer> {
+  let result = null as Answer | null
+  try {
+    await stream(`${BASE}/${questionId}/answers/stream`, { answer }, (event, data) => {
+      if (event === 'chunk') onChunk?.(data)
+      if (event === 'done') result = fromDetail((JSON.parse(data) as { data: AnswerDetailRaw }).data)
+      if (event === 'error') {
+        const e = JSON.parse(data) as { code?: string; message?: string }
+        throw new ApiError(200, e.code ?? 'UNKNOWN', e.message ?? '피드백을 만들지 못했어요. 다시 시도해 주세요.')
+      }
+    })
+  } catch (e) {
+    // done을 받은 뒤 연결이 끊긴 거면 저장은 이미 끝났다: 성공으로 본다
+    if (!result) throw e
+  }
+  if (!result) throw new ApiError(0, 'STREAM_CLOSED', '피드백을 받지 못했어요. 다시 시도해 주세요.')
+  return result
+}

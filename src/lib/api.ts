@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { JobCode } from '../components/jobs'
+import { createSseParser } from './sse'
 
 /**
  * member-service API 연동.
@@ -112,6 +113,14 @@ export class ApiError extends Error {
 
 type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; auth?: boolean }
 
+const networkError = () => new ApiError(0, 'NETWORK', '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+
+/** 실패 응답을 ApiError로. member-service { error: { code, message } } · interview-service { code, message } 둘 다 읽는다 */
+async function toApiError(res: Response) {
+  const json = await res.json().catch(() => null)
+  return new ApiError(res.status, json?.error?.code ?? json?.code ?? 'UNKNOWN', json?.error?.message ?? json?.message ?? '요청을 처리하지 못했어요.')
+}
+
 async function send<T>(path: string, { method = 'GET', body, auth = false }: Options, token?: string): Promise<T> {
   let res: Response
   try {
@@ -121,10 +130,10 @@ async function send<T>(path: string, { method = 'GET', body, auth = false }: Opt
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'NETWORK', '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+    throw networkError()
   }
+  if (!res.ok) throw await toApiError(res)
   const json = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? json?.code ?? 'UNKNOWN', json?.error?.message ?? json?.message ?? '요청을 처리하지 못했어요.')
   return json?.data as T
 }
 
@@ -155,6 +164,48 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     const token = await refreshAccessToken()
     if (!token) throw e
     return send<T>(path, options, token)
+  }
+}
+
+/**
+ * SSE 요청 (POST, 로그인 필요). 이벤트가 끝날 때마다 onEvent를 부르고, 스트림이 닫히면 끝난다.
+ * 시작 전 실패는 서버가 JSON으로 주므로 Accept에 JSON도 넣는다 (text/event-stream만 보내면 서버가 빈 500을 준다).
+ * 연결이 끊겨도 서버 저장은 됐을 수 있어서 다시 보내지 않는다. onEvent가 던진 오류는 그대로 올라간다
+ */
+export async function stream(path: string, body: unknown, onEvent: (event: string, data: string) => void): Promise<void> {
+  const json = JSON.stringify(body)
+  const open = async (token?: string) => {
+    try {
+      return await fetch(BASE + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+        body: json,
+      })
+    } catch {
+      throw networkError()
+    }
+  }
+
+  let res = await open(read()?.accessToken)
+  if (res.status === 401) {
+    const token = await refreshAccessToken()
+    if (token) res = await open(token)
+  }
+  if (!res.ok || !res.body) throw await toApiError(res)
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  const push = createSseParser(onEvent)
+  try {
+    for (;;) {
+      const next = await reader.read().catch(() => {
+        throw networkError()
+      })
+      if (next.done) return
+      push(next.value)
+    }
+  } finally {
+    // 다 읽었거나 도중에 그만둔 경우 모두 연결을 닫는다. 닫기 실패가 원래 오류를 덮지 않게 한다
+    reader.cancel().catch(() => {})
   }
 }
 

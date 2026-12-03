@@ -183,6 +183,43 @@ html.lenis body {
   .shimmer-text { animation: none; background: none; color: var(--color-mute); }
 }
 
+/* 글을 쓰는 중 커서: 글자 색의 얇은 세로 막대가 깜빡인다 (TextAnswer Caret) */
+@keyframes caret-blink {
+  50% { opacity: 0; }
+}
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.2em;
+  background: currentColor;
+  animation: caret-blink 1s steps(1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .caret { animation: none; }
+}
+
+/* 내 답변 인용이 위에서 아래로 드러난다: --rv(0→120)가 마스크 경계 위치(%) (TextAnswer MarkedFeedback의 글 쓰는 중 카드) */
+.reveal-mask {
+  --rv: 120;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--rv) * 1% - 20%), transparent calc(var(--rv) * 1%));
+  mask-image: linear-gradient(to bottom, #000 calc(var(--rv) * 1% - 20%), transparent calc(var(--rv) * 1%));
+}
+
+/* 형광펜 긋기: 막 도착한 피드백의 형광펜을 왼쪽에서 오른쪽으로 펜을 긋듯 칠한다 (TextAnswer Marked의 sweep) */
+@keyframes mark-sweep {
+  from { background-size: 0% 100%; }
+  to { background-size: 100% 100%; }
+}
+.mark-sweep {
+  background-repeat: no-repeat;
+  animation: mark-sweep 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark-sweep { animation: none; }
+}
+
 /* 메인 질문: 가만히 있을 때 살짝 떠서 둥실거린다 */
 @keyframes bob {
   0%, 100% { transform: translateY(0) rotate(0deg); }
