@@ -42,10 +42,10 @@ const todayIso = () => {
 
 /** 질문 생성 메뉴의 분류 설명 */
 const TAG_DESC: Record<Tag, string> = {
-  '기술 이해': '아는 개념을 내 말로 설명해 봐요.',
-  '문제 해결': '상황별로 어떻게 풀지 물어요.',
-  협업: '팀에서 함께 일한 경험을 물어요.',
-  'AI 활용': 'AI 활용과 검증 방법을 물어요.',
+  '기술 이해': '아는 개념을 내 말로 쉽게 설명해 봐요.',
+  '문제 해결': '주어진 상황을 어떻게 풀지 물어요.',
+  협업: '팀에서 함께 일하며 겪은 경험을 물어요.',
+  'AI 활용': 'AI를 활용하고 검증하는 방법을 물어요.',
 }
 
 /** 질문 생성 메뉴에서만 쓰는 분류 이름 (다른 화면은 TAGS 이름 그대로) */
@@ -412,7 +412,7 @@ export default function AnswerList() {
                   initial={{ opacity: 0, y: 8, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 420, damping: 32 } }}
                   exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.14, ease: 'easeIn' } }}
-                  className="absolute right-0 bottom-full left-0 z-20 mb-2 origin-bottom rounded-2xl bg-white px-4 pt-3 pb-5 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)]"
+                  className="absolute right-0 bottom-full left-0 z-20 mb-2 origin-bottom rounded-2xl bg-white px-4 pt-3 pb-4 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)]"
                 >
                   <div className="mx-1 flex items-center justify-between pt-2.5">
                     <p className="text-[15px] leading-none font-semibold text-paper">{left === 0 ? '오늘 질문을 모두 받았어요' : '어떤 질문을 받을까요?'}</p>
@@ -424,7 +424,7 @@ export default function AnswerList() {
                       ({left ?? '–'}/{limit ?? '–'})
                     </span>
                   </div>
-                  <p className="mx-1 mt-2 text-[11.5px] leading-4 text-mute">직무에 맞춘 질문 1개를 받아요.</p>
+                  <p className="mx-1 mt-2 text-[11.5px] leading-4 text-mute">내 직무에 맞춘 질문 1개를 받아요.</p>
                   <div
                     role="radiogroup"
                     aria-label="질문 분류"
@@ -461,7 +461,7 @@ export default function AnswerList() {
                   </div>
                   {/* 고른 분류의 설명만 아래 한 줄로 (분류를 바꾸면 함께 바뀐다) */}
                   {left !== 0 && (
-                    <p aria-live="polite" className="mx-1 mt-2.5 text-[11.5px] leading-4 text-mute">
+                    <p aria-live="polite" className="mx-1 mt-3.5 text-[11.5px] leading-4 text-mute">
                       {TAG_DESC[picked]}
                     </p>
                   )}

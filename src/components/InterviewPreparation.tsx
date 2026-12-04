@@ -95,7 +95,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
               role="radiogroup"
               aria-label="질문 세트"
               aria-disabled={portfolio !== null}
-              className={`mt-[18px] grid grid-cols-3 gap-1 rounded-xl bg-toss/[0.06] p-1 ${portfolio ? 'opacity-40' : ''}`}
+              className={`mt-3 grid grid-cols-3 gap-1 rounded-xl bg-toss/[0.06] p-1 ${portfolio ? 'opacity-40' : ''}`}
               onKeyDown={(event) => {
                 const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0
                 if (!step || portfolio) return
@@ -144,7 +144,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
               onClick={() => {
                 if (!portfolio) input.current?.click()
               }}
-              className={`group mt-5 flex min-w-0 items-center gap-1 rounded-xl border border-dashed py-1 pr-1.5 pl-3 transition-colors ${dragging ? 'border-toss bg-toss/[0.09]' : portfolio ? 'border-line' : 'cursor-pointer border-line hover:border-toss/40'}`}
+              className={`group mt-[18px] flex min-w-0 items-center gap-1 rounded-xl border border-dashed py-1 pr-1.5 pl-3 transition-colors ${dragging ? 'border-toss bg-toss/[0.09]' : portfolio ? 'border-line' : 'cursor-pointer border-line hover:border-toss/40'}`}
               onDragOver={(event) => {
                 if (!event.dataTransfer.types.includes('Files')) return
                 event.preventDefault()
