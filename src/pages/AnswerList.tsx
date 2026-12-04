@@ -1,5 +1,5 @@
 import { SidebarIcon } from '../components/SidebarIcon'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useOutletContext } from 'react-router'
 import { PeriIdle } from '../components/PeriIdle'
@@ -31,7 +31,7 @@ const TOUR_KEY = 'prepair:tour:text:v1'
 const TOUR = [
   { target: '[data-tour="new-question"]', title: '질문 받기', text: '먼저 질문을 하나 받아 볼까요?' },
   { target: '[data-tour="quota"]', title: '남은 횟수', text: '질문은 하루에 3개까지 받을 수 있어요.' },
-  { target: '[data-tour="tag-menu"]', title: '분류 고르기', text: '연습하고 싶은 분류를 골라 보세요.' },
+  { target: '[data-tour="tag-menu"]', title: '분류 고르기', text: '연습하고 싶은 분류를 고르고 질문 받기를 눌러 보세요.' },
   // 받은 질문 창 전체를 비추고, 그 안의 '지금 답하기'를 누르게 한다
   { target: '[aria-modal="true"][aria-label="새 질문"]', anchor: '[data-tour="answer-now"]', title: '받은 질문', text: '질문이 도착했어요. 바로 답하거나, 목록에 두고 나중에 답할 수 있어요.' },
 ]
@@ -42,11 +42,14 @@ const todayIso = () => {
 
 /** 질문 생성 메뉴의 분류 설명 */
 const TAG_DESC: Record<Tag, string> = {
-  '기술 이해': '알고 있는 개념을 내 말로 설명해요.',
-  '문제 해결': '이런 상황이라면 어떻게 풀지 답해요.',
-  협업: '함께 일하는 방식을 돌아봐요.',
-  'AI 활용': 'AI를 어떻게 쓰고 검증하는지 말해요.',
+  '기술 이해': '아는 개념을 내 말로 설명해 봐요.',
+  '문제 해결': '상황별로 어떻게 풀지 물어요.',
+  협업: '팀에서 함께 일한 경험을 물어요.',
+  'AI 활용': 'AI 활용과 검증 방법을 물어요.',
 }
+
+/** 질문 생성 메뉴에서만 쓰는 분류 이름 (다른 화면은 TAGS 이름 그대로) */
+const TAG_LABEL: Partial<Record<Tag, string>> = { 협업: '협업 경험' }
 
 /** 오른쪽 화면(질문·빈 화면)이 사이드바에 부탁할 수 있는 일 */
 export type AnswerOutlet = { refresh: () => void; collapsed: boolean }
@@ -157,14 +160,20 @@ export default function AnswerList() {
   // 필터 옆 개수 · 오늘 남은 횟수
   const [counts, setCounts] = useState<{ total: number; counts: Record<Tag, number> } | null>(null)
   const [left, setLeft] = useState<number | null>(null)
+  const [limit, setLimit] = useState<number | null>(null)
   const loadMeta = () => {
     fetchTagCounts().then(setCounts, () => {})
-    fetchQuota().then((q) => setLeft(q.remaining), () => {})
+    fetchQuota().then((q) => {
+      setLeft(q.remaining)
+      setLimit(q.limit)
+    }, () => {})
   }
   useEffect(loadMeta, [])
 
   // 질문 받기: 받은 질문을 창으로 먼저 보여 준다 (바로 이동하면 무엇을 받았는지 볼 틈이 없다)
   const [assigning, setAssigning] = useState(false)
+  // 메뉴에서 고른 분류 (열 때마다 첫 분류). '질문 받기'를 눌러야 받는다
+  const [picked, setPicked] = useState<Tag>(TAGS[0])
   const [received, setReceived] = useState<QuestionDetail | null>(null)
   // 알림은 메뉴 안에 끼우지 않고 화면 아래 가운데에 잠깐 띄운다 (메뉴 크기가 바뀌지 않게)
   const [toast, setToast] = useState<string | null>(null)
@@ -381,52 +390,82 @@ export default function AnswerList() {
             <button
               type="button"
               data-tour="new-question"
-              aria-haspopup="menu"
               aria-expanded={creating}
-              onClick={() => setCreating((v) => !v)}
-              className="h-11 w-full rounded-xl bg-toss text-[14px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(49,130,246,0.6)] transition-[background-color,transform] hover:bg-toss-hover active:scale-[0.98]"
+              // 메뉴가 열려 있으면 고른 분류로 질문을 받는다
+              onClick={() => {
+                if (!creating) {
+                  setPicked(TAGS[0])
+                  setCreating(true)
+                } else assign(picked)
+              }}
+              disabled={creating && (left === 0 || assigning)}
+              className="h-11 w-full rounded-xl bg-toss text-[14px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(49,130,246,0.6)] transition-[background-color,transform] hover:bg-toss-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-toss disabled:active:scale-100"
             >
-              새 질문 받기
+              {creating ? '질문 받기' : '새 질문 받기'}
             </button>
             <AnimatePresence>
               {creating && (
-                <motion.div
-                  role="menu"
+                <motion.section
                   data-tour="tag-menu"
                   data-theme="light"
                   aria-label="질문 분류"
-                  initial="closed"
-                  animate="open"
-                  exit="closed"
-                  variants={{
-                    open: { opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 420, damping: 32, staggerChildren: 0.035 } },
-                    closed: { opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.14, ease: 'easeIn' } },
-                  }}
-                  className="absolute right-0 bottom-full left-0 z-20 mb-2 origin-bottom rounded-2xl bg-white p-1.5 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)]"
+                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 420, damping: 32 } }}
+                  exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.14, ease: 'easeIn' } }}
+                  className="absolute right-0 bottom-full left-0 z-20 mb-2 origin-bottom rounded-2xl bg-white px-4 pt-3 pb-5 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)]"
                 >
-                  <div className="mx-3 mb-1 flex items-center justify-between border-b border-line pt-2.5 pb-2.5">
-                    <p className="text-[13px] leading-none font-medium text-paper">{left === 0 ? '오늘 질문을 모두 받았어요' : '어떤 질문을 받을까요?'}</p>
-                    <span data-tour="quota" className="text-[12px] leading-none text-mute tabular-nums">{left === null ? '–' : left}회 남음</span>
-                  </div>
-                  {TAGS.map((t) => (
-                    <motion.button
-                      key={t}
-                      variants={{ open: { opacity: 1, y: 0 }, closed: { opacity: 0, y: 4 } }}
-                      type="button"
-                      role="menuitem"
-                      // 0회 남음이어도 누를 수 있게 둔다(누르면 이유를 띄움). 흐리게만 보인다
-                      aria-disabled={left === 0}
-                      disabled={assigning}
-                      onClick={() => assign(t)}
-                      className={`group flex w-full rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-toss/40 disabled:opacity-40 ${left === 0 ? 'opacity-40' : ''}`}
+                  <div className="mx-1 flex items-center justify-between pt-2.5">
+                    <p className="text-[15px] leading-none font-semibold text-paper">{left === 0 ? '오늘 질문을 모두 받았어요' : '어떤 질문을 받을까요?'}</p>
+                    <span
+                      data-tour="quota"
+                      aria-label={left === null || limit === null ? undefined : `오늘 ${limit}회 중 ${left}회 남음`}
+                      className="shrink-0 -translate-y-px text-[12px] leading-none text-mute tabular-nums"
                     >
-                      <span className="flex flex-col gap-0.5">
-                        <span className="text-[14px] leading-5 font-medium text-sub transition-colors group-hover:text-paper">{t}</span>
-                        <span className="text-[12px] leading-4 text-mute transition-colors group-hover:text-soft">{TAG_DESC[t]}</span>
-                      </span>
-                    </motion.button>
-                  ))}
-                </motion.div>
+                      ({left ?? '–'}/{limit ?? '–'})
+                    </span>
+                  </div>
+                  <p className="mx-1 mt-2 text-[11.5px] leading-4 text-mute">직무에 맞춘 질문 1개를 받아요.</p>
+                  <div
+                    role="radiogroup"
+                    aria-label="질문 분류"
+                    className={`mt-3 grid grid-cols-2 gap-1 rounded-xl bg-toss/[0.06] p-1 ${left === 0 ? 'opacity-40' : ''}`}
+                    onKeyDown={(e) => {
+                      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+                      if (!step || left === 0) return
+                      e.preventDefault()
+                      const next = TAGS[(TAGS.indexOf(picked) + step + TAGS.length) % TAGS.length]
+                      setPicked(next)
+                      e.currentTarget.querySelector<HTMLButtonElement>(`[data-tag="${next}"]`)?.focus()
+                    }}
+                  >
+                    {TAGS.map((t) => {
+                      // 오늘 다 받았으면(0회) 분류를 고를 수 없다
+                      const off = left === 0
+                      const on = !off && t === picked
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          tabIndex={on ? 0 : -1}
+                          disabled={off}
+                          data-tag={t}
+                          onClick={() => setPicked(t)}
+                          className={`h-9 min-w-0 truncate rounded-lg px-1 text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-toss/40 ${on ? 'bg-white font-semibold text-toss shadow-[0_1px_3px_rgba(16,24,40,0.12)]' : off ? 'cursor-not-allowed font-medium text-mute' : 'font-medium text-mute hover:text-sub'}`}
+                        >
+                          {TAG_LABEL[t] ?? t}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {/* 고른 분류의 설명만 아래 한 줄로 (분류를 바꾸면 함께 바뀐다) */}
+                  {left !== 0 && (
+                    <p aria-live="polite" className="mx-1 mt-2.5 text-[11.5px] leading-4 text-mute">
+                      {TAG_DESC[picked]}
+                    </p>
+                  )}
+                </motion.section>
               )}
             </AnimatePresence>
           </div>
@@ -507,11 +546,20 @@ export default function AnswerList() {
 
 /** 질문을 아직 안 고른 오른쪽 화면 (넓은 화면만 보인다) */
 export function AnswerHome() {
+  // 페리 → 제목 → 설명이 차례로 올라온다 (화상 면접 빈 화면과 같은 값. 동작 줄이기면 바로 보임)
+  const reduce = useReducedMotion()
+  const rise = (i: number) => ({
+    initial: reduce ? false : { opacity: 0, y: 10 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.5, delay: 0.1 + i * 0.12, ease: [0.22, 1, 0.36, 1] as const },
+  })
   return (
     <div className="mt-[30px] flex min-h-[60svh] flex-col items-center justify-center text-center">
-      <PeriIdle />
-      <p className="mt-4 text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</p>
-      <p className="mt-1.5 text-[14px] text-mute">왼쪽에서 질문을 고르거나, 왼쪽 아래 새 질문 받기를 눌러 보세요.</p>
+      <motion.div {...rise(0)}>
+        <PeriIdle />
+      </motion.div>
+      <motion.p {...rise(1)} className="mt-4 text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</motion.p>
+      <motion.p {...rise(2)} className="mt-1 text-[14px] text-mute">왼쪽에서 질문을 고르거나, 왼쪽 아래 새 질문 받기를 눌러 보세요.</motion.p>
     </div>
   )
 }

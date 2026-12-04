@@ -1,8 +1,9 @@
 import { motion } from 'motion/react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { ThemeRoot } from '../components/AppShell'
 import { BottomSheet } from '../components/BottomSheet'
+import { findSet } from '../data/interviewSets'
 
 type Status = 'loading' | 'ok' | 'denied' | 'none' | 'unsupported'
 
@@ -28,16 +29,12 @@ const SPEAK_SEC = 3
  * 마이크에서 소리가 잡혀야 시작할 수 있다. 카메라는 없어도 진행 가능하다.
  * TODO: interview-service 연동(질문·꼬리질문·TTS), 답변 녹음·음성 인식
  */
-const questions = [
-  '지원하는 직무와 관련해 본인을 간단히 소개해 주세요.',
-  '최근 해결한 문제 하나와 그때 맡은 역할을 설명해 주세요.',
-  '방금 말씀하신 문제를 해결할 때 그 방법을 선택한 이유는 무엇인가요?',
-  '의견이 다른 팀원과 결론을 내린 경험을 말씀해 주세요.',
-  '지원한 직무에서 가장 중요한 역량은 무엇이며, 어떻게 발휘할 수 있나요?',
-] as const
 
 export default function InterviewRoom() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  // TODO: ?mode=portfolio(포트폴리오 맞춤 질문)는 서버가 없어 1세트 질문으로 대신한다
+  const { questions } = findSet(params.get('set'))
   const video = useRef<HTMLVideoElement>(null)
   const meter = useRef<HTMLSpanElement>(null)
 

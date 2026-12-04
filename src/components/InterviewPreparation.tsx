@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { interviewSets } from '../data/interviewSets'
 
 const MAX_MB = 10
 const DAILY_INTERVIEW_LIMIT = 3
@@ -9,6 +10,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
   const [portfolio, setPortfolio] = useState<File | null>(null)
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [setNo, setSetNo] = useState<number | null>(interviewSets[0].setNo)
   const navigate = useNavigate()
   const input = useRef<HTMLInputElement>(null)
 
@@ -44,12 +46,14 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
 
   const onAction = () => {
     if (open) {
-      void navigate('/app/interview/session')
+      // TODO: 포트폴리오 맞춤 질문은 서버가 생기면 파일을 올리고 받은 질문으로. 지금은 면접 화면에서 1세트 질문을 쓴다
+      void navigate(portfolio ? '/app/interview/session?mode=portfolio' : `/app/interview/session?set=${setNo}`)
       return
     }
     setPortfolio(null)
     setFileError('')
     setDragging(false)
+    setSetNo(interviewSets[0].setNo)
     onOpenChange(true)
   }
 
@@ -61,7 +65,9 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={onAction}
-        className="order-last grid h-11 w-full place-items-center rounded-xl bg-toss px-3 text-[14px] font-semibold text-white transition-colors hover:bg-toss-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-toss"
+        // 패널이 열린 채 세트도 포트폴리오도 없으면 넘어갈 수 없다
+        disabled={open && !portfolio && setNo === null}
+        className="order-last grid h-11 w-full place-items-center rounded-xl bg-toss px-3 text-[14px] font-semibold text-white transition-colors hover:bg-toss-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-toss disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-toss"
       >
         {open ? '기기 확인' : '화상 면접 시작'}
       </button>
@@ -77,11 +83,50 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             className="z-20 mb-2 origin-bottom rounded-2xl bg-card px-4 pt-3 pb-5 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)] lg:absolute lg:inset-x-0 lg:bottom-full lg:max-h-[calc(100svh-150px)] lg:overflow-y-auto"
           >
-            <div className="flex items-baseline justify-between gap-2 pt-1.5">
-              <h2 className="text-[13px] leading-5 font-medium break-keep text-paper">
-                질문 5개, 약 10분 소요
-              </h2>
-              <span className="shrink-0 text-[12px] leading-4 text-mute tabular-nums">{DAILY_INTERVIEW_LIMIT}회 남음</span>
+            <div className="mx-1 pt-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] leading-none font-semibold text-paper">어떤 질문을 받을까요?</h2>
+                <span className="shrink-0 -translate-y-px text-[12px] leading-none text-mute tabular-nums" aria-label={`오늘 ${DAILY_INTERVIEW_LIMIT}회 중 ${DAILY_INTERVIEW_LIMIT}회 남음`}>({DAILY_INTERVIEW_LIMIT}/{DAILY_INTERVIEW_LIMIT})</span>
+              </div>
+              <p className="mt-2 text-[11.5px] leading-4 text-mute">질문 5개, 예상 소요 시간은 10분이에요.</p>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="질문 세트"
+              aria-disabled={portfolio !== null}
+              className={`mt-[18px] grid grid-cols-3 gap-1 rounded-xl bg-toss/[0.06] p-1 ${portfolio ? 'opacity-40' : ''}`}
+              onKeyDown={(event) => {
+                const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0
+                if (!step || portfolio) return
+                event.preventDefault()
+                const i = interviewSets.findIndex((s) => s.setNo === setNo)
+                const next = interviewSets[(Math.max(i, 0) + (i < 0 ? 0 : step) + interviewSets.length) % interviewSets.length]
+                setSetNo(next.setNo)
+                event.currentTarget.querySelector<HTMLButtonElement>(`[data-set="${next.setNo}"]`)?.focus()
+              }}
+            >
+              {interviewSets.map((s, i) => {
+                // 포트폴리오를 올리면 맞춤 질문으로 가므로 세트는 고를 수 없다 (파일을 지우면 고르던 세트로 돌아감)
+                const off = portfolio !== null
+                const on = !off && s.setNo === setNo
+                return (
+                  <button
+                    key={s.setNo}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={off}
+                    tabIndex={on || (setNo === null && i === 0) ? 0 : -1}
+                    data-set={s.setNo}
+                    // 고른 세트를 다시 누르면 선택이 풀린다
+                    onClick={() => setSetNo(on ? null : s.setNo)}
+                    className={`h-9 min-w-0 truncate rounded-lg px-1 text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-toss/40 ${on ? 'bg-white font-semibold text-toss shadow-[0_1px_3px_rgba(16,24,40,0.12)]' : off ? 'cursor-not-allowed font-medium text-mute' : 'font-medium text-mute hover:text-sub'}`}
+                  >
+                    {s.name}
+                  </button>
+                )
+              })}
             </div>
 
             <input
@@ -95,7 +140,11 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
               }}
             />
             <div
-              className={`mt-4 flex min-w-0 items-center gap-1 rounded-xl border border-dashed py-1 pr-1.5 pl-3 transition-colors ${dragging ? 'border-toss bg-toss/[0.09]' : 'border-line bg-toss/[0.04]'}`}
+              // 파일이 없을 때는 박스 아무 곳이나 눌러 파일을 고른다 (키보드는 + 버튼으로)
+              onClick={() => {
+                if (!portfolio) input.current?.click()
+              }}
+              className={`group mt-5 flex min-w-0 items-center gap-1 rounded-xl border border-dashed py-1 pr-1.5 pl-3 transition-colors ${dragging ? 'border-toss bg-toss/[0.09]' : portfolio ? 'border-line' : 'cursor-pointer border-line hover:border-toss/40'}`}
               onDragOver={(event) => {
                 if (!event.dataTransfer.types.includes('Files')) return
                 event.preventDefault()
@@ -122,11 +171,11 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
               }}
             >
               <div className="min-w-0 flex-1 py-1">
-                <p className={`text-[12px] leading-4 font-normal text-soft ${portfolio ? 'truncate' : 'break-keep'}`} title={portfolio?.name}>
+                <p className={`text-[13px] leading-[18px] font-normal text-soft ${portfolio ? 'truncate' : 'whitespace-nowrap'}`} title={portfolio?.name}>
                   {portfolio ? portfolio.name : (
                     <>
-                      포트폴리오 추가 <span className="text-[11px] text-mute">(선택)</span>
-                      <span className="mt-0.5 block text-[10px] leading-3 text-mute">PDF {MAX_MB}MB 이하</span>
+                      포트폴리오 추가 <span className="text-[10px] text-mute">(PDF · {MAX_MB}MB 이하)</span>
+                      <span className="mt-1 block text-[10px] leading-3 whitespace-nowrap text-mute">올리면 위 질문 유형 대신 맞춤 질문을 받아요.</span>
                     </>
                   )}
                 </p>
@@ -149,10 +198,13 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
               ) : (
                 <button
                   type="button"
-                  onClick={() => input.current?.click()}
-                  aria-label={`포트폴리오 추가 (선택). PDF ${MAX_MB}MB 이하`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    input.current?.click()
+                  }}
+                  aria-label={`포트폴리오 추가. 올리면 위 질문 유형 대신 맞춤 질문을 받아요. PDF ${MAX_MB}MB 이하`}
                   title={`PDF · ${MAX_MB}MB 이하`}
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-sub transition-colors duration-150 hover:text-toss active:text-toss-hover focus-visible:outline-2 focus-visible:outline-toss"
+                  className="grid h-10 w-10 shrink-0 translate-x-1.5 place-items-center rounded-md text-sub transition-colors duration-150 group-hover:text-toss active:text-toss-hover focus-visible:outline-2 focus-visible:outline-toss"
                 >
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                     <path d="M12 5v14M5 12h14" />
