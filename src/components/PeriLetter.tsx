@@ -1,5 +1,5 @@
-// 출처: perry-question-letter-final.html (편지에서 도착한 질문). 위치(%)·시간은 원본 그대로 옮겼다.
-// 페리가 봉투를 내밀면 → 덮개가 접히고(0.55초부터) → 질문지가 위로 올라온다(0.95초부터).
+// 출처: perry-question-letter-final.html (편지에서 도착한 질문). 위치(%)는 원본 그대로 옮겼다.
+// 페리가 봉투를 내밀면 → 덮개가 접히고(0.25초부터) → 질문지가 위로 올라온다(0.45초부터). 시간은 원본의 약 절반으로 줄였다.
 // 같은 그림을 세 겹으로 쓴다: 바탕 · 덮개(삼각형만 잘라 접음) · 두 손(질문지 앞으로 보이게 손만 잘라 위에 덮음)
 import { motion, useReducedMotion } from 'motion/react'
 import periLetter from '../assets/brand/peri-letter.webp'
@@ -18,7 +18,7 @@ export function PeriLetter() {
         className="absolute top-[55.5%] left-[40%] h-[10.5%] w-[20.5%] rounded-[6%] bg-[linear-gradient(#fff,#eff5ff)] shadow-[0_0_0_1px_#d9e6f5]"
         initial={reduce ? false : { y: '0%' }}
         animate={{ y: reduce ? '-29%' : ['0%', '-37%', '-29%'] }}
-        transition={{ duration: 1.1, delay: 0.95, times: [0, 0.6, 1], ease: [0.25, 0.7, 0.3, 1] }}
+        transition={{ duration: 0.6, delay: 0.45, times: [0, 0.6, 1], ease: [0.25, 0.7, 0.3, 1] }}
       >
         <span className="absolute top-[24%] left-[16%] h-[7%] w-[67%] rounded bg-[#7ba9ee]" />
         <span className="absolute top-[43%] left-[16%] h-[7%] w-[45%] rounded bg-[#bbcee8]" />
@@ -34,7 +34,7 @@ export function PeriLetter() {
           className={`${img} origin-[50%_54.7%] [clip-path:polygon(38.1%_54.7%,62.5%_54.7%,50.3%_64.3%)]`}
           initial={{ scaleY: 1, opacity: 1 }}
           animate={{ scaleY: [1, 0.06, 0.06], opacity: [1, 1, 0] }}
-          transition={{ duration: 0.5, delay: 0.55, times: [0, 0.8, 1], ease: 'easeInOut' }}
+          transition={{ duration: 0.3, delay: 0.25, times: [0, 0.8, 1], ease: 'easeInOut' }}
         />
       )}
       {/* 두 손: 질문지보다 앞에 */}

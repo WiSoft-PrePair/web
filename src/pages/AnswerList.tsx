@@ -48,6 +48,9 @@ const TAG_DESC: Record<Tag, string> = {
   'AI 활용': 'AI를 활용하고 검증하는 방법을 물어요.',
 }
 
+/** 받은 질문 창의 글자들이 차례로 올라오는 모양 */
+const RISE = { hidden: { opacity: 0, y: 8 }, shown: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' as const } } }
+
 /** 질문 생성 메뉴에서만 쓰는 분류 이름 (다른 화면은 TAGS 이름 그대로) */
 const TAG_LABEL: Partial<Record<Tag, string>> = { 협업: '협업 경험' }
 
@@ -175,6 +178,7 @@ export default function AnswerList() {
   // 메뉴에서 고른 분류 (열 때마다 첫 분류). '질문 받기'를 눌러야 받는다
   const [picked, setPicked] = useState<Tag>(TAGS[0])
   const [received, setReceived] = useState<QuestionDetail | null>(null)
+  const reduceMotion = useReducedMotion()
   // 알림은 메뉴 안에 끼우지 않고 화면 아래 가운데에 잠깐 띄운다 (메뉴 크기가 바뀌지 않게)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number>(undefined)
@@ -401,7 +405,7 @@ export default function AnswerList() {
               disabled={creating && (left === 0 || assigning)}
               className="h-11 w-full rounded-xl bg-toss text-[14px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(49,130,246,0.6)] transition-[background-color,transform] hover:bg-toss-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-toss disabled:active:scale-100"
             >
-              {creating ? '질문 받기' : '새 질문 받기'}
+              {!creating ? '새 질문 받기' : left === 0 ? '내일 다시 받을 수 있어요' : '질문 받기'}
             </button>
             <AnimatePresence>
               {creating && (
@@ -424,11 +428,11 @@ export default function AnswerList() {
                       ({left ?? '–'}/{limit ?? '–'})
                     </span>
                   </div>
-                  <p className="mx-1 mt-2 text-[11.5px] leading-4 text-mute">내 직무에 맞춘 질문 1개를 받아요.</p>
+                  <p className="mx-1 mt-2 text-[11.5px] leading-4 text-mute">{left === 0 ? '내일 다시 질문을 받을 수 있어요.' : '내 직무에 맞춘 질문 1개를 받아요.'}</p>
                   <div
                     role="radiogroup"
                     aria-label="질문 분류"
-                    className={`mt-3 grid grid-cols-2 gap-1 rounded-xl bg-toss/[0.06] p-1 ${left === 0 ? 'opacity-40' : ''}`}
+                    className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-toss/[0.06] p-1"
                     onKeyDown={(e) => {
                       const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
                       if (!step || left === 0) return
@@ -484,15 +488,21 @@ export default function AnswerList() {
       <BottomSheet open={received !== null} title="새 질문" hideTitle onClose={() => setReceived(null)}>
         {received && (
           <>
-            {/* 편지 장면(약 2초) → 한마디 → 분류 칩 · 질문 · 안내 · 버튼이 장면이 끝날 무렵(1.45초) 한꺼번에 올라온다 */}
+            {/* 편지 장면(약 1초) → 0.5초부터 한마디 · 분류 칩 · 질문 · 안내 · 버튼 · 남은 횟수가 위에서부터 0.06초 간격으로 올라온다 */}
             <div className="flex flex-col items-center text-center">
               <PeriLetter />
-              <p aria-hidden className="mb-4 text-[14px] text-[#4e5b6d]">페리가 질문을 골라 왔어요.</p>
-              <motion.div className="w-full" initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 1.45, ease: 'easeOut' }}>
-                <span className="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-[12px] font-semibold text-[#367de5]">{received.tag}</span>
-                <p className="mt-3 mb-2 text-[17px] leading-[1.6] font-bold tracking-[-0.03em] text-balance text-paper">{received.question}</p>
-                <p className="text-[13px] text-[#8995a4]">떠오르는 경험부터 편하게 적어 보세요.</p>
-                <button
+              <motion.div
+                className="w-full"
+                initial={reduceMotion ? false : 'hidden'}
+                animate="shown"
+                variants={{ hidden: {}, shown: { transition: { delayChildren: 0.5, staggerChildren: 0.06 } } }}
+              >
+                <motion.p variants={RISE} aria-hidden className="mb-4 text-[13px] text-mute">페리가 질문을 골라 왔어요.</motion.p>
+                <motion.span variants={RISE} className="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-[12px] font-semibold text-[#367de5]">{received.tag}</motion.span>
+                <motion.p variants={RISE} className="mt-3 mb-2 text-[17px] leading-[1.6] font-bold tracking-[-0.03em] text-balance text-paper">{received.question}</motion.p>
+                <motion.p variants={RISE} className="text-[13px] text-mute">떠오르는 경험부터 편하게 적어 보세요.</motion.p>
+                <motion.button
+                  variants={RISE}
                   type="button"
                   data-tour="answer-now"
                   onClick={() => {
@@ -502,9 +512,9 @@ export default function AnswerList() {
                   className={`mt-5 w-full ${tossButton}`}
                 >
                   답변하러 가기
-                </button>
+                </motion.button>
                 {/* 보조 정보: 오늘 남은 횟수 (받은 뒤 다시 불러온 값). 나중에 답하려면 창 바깥이나 닫기로 */}
-                {left !== null && <p className="mt-3 text-[12px] text-mute">{left === 0 ? '오늘 받을 수 있는 질문을 모두 받았어요.' : `오늘 ${left}번 더 받을 수 있어요.`}</p>}
+                {left !== null && <motion.p variants={RISE} className="mt-3 text-[12px] text-mute">{left === 0 ? '오늘 받을 수 있는 질문을 모두 받았어요.' : `오늘 ${left}번 더 받을 수 있어요.`}</motion.p>}
               </motion.div>
             </div>
           </>
