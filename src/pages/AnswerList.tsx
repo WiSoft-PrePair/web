@@ -2,7 +2,8 @@ import { SidebarIcon } from '../components/SidebarIcon'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useOutletContext } from 'react-router'
-import peri from '../assets/brand/peri.webp'
+import { PeriIdle } from '../components/PeriIdle'
+import { PeriLetter } from '../components/PeriLetter'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
 import { tossButton } from '../components/auth'
 import { BottomSheet } from '../components/BottomSheet'
@@ -24,7 +25,6 @@ import type { QuestionItem } from '../lib/questionMap'
 const PAGE_SIZE = 20 // 한 번에 받는 수 (서버 최대 20)
 const EASE = [0.22, 1, 0.36, 1] as const
 /** 받은 질문 창 안에서 아래에서 살짝 올라오며 나타나기 */
-const RISE = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } } }
 const COLLAPSED_KEY = 'prepair-answer-sidebar-collapsed'
 const TOUR_KEY = 'prepair:tour:text:v1'
 /** 체험 가이드 단계: 대상(data-tour)과 안내 문구 */
@@ -441,39 +441,32 @@ export default function AnswerList() {
         </main>
       </Panel>
 
-      {/* 받은 질문 공개: 페리가 건네는 모양. 페리 → 한마디(작고 회색, 이름은 아직 소개 전이라 뺌) → 분류 칩 → 질문(가장 굵게, 주인공) → 남은 횟수 → 나중에 · 지금 답하기 */}
+      {/* 받은 질문 공개: 페리가 편지 봉투에서 질문지를 꺼내 보여 준다 (perry-question-letter-final.html) */}
       <BottomSheet open={received !== null} title="새 질문" hideTitle onClose={() => setReceived(null)}>
         {received && (
           <>
-            {/* 차례로 등장: 페리가 통통 튀며 나타나고 → 한마디 → 칩 → 질문이 0.08초 간격으로 올라온다 */}
-            <motion.div className="flex flex-col items-center text-center" initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.1 } } }}>
-              {/* 튀는 효과는 바깥에: 페리의 둥실(.bob)도 transform이라 같은 요소에 두면 서로 덮어쓴다 */}
-              <motion.div variants={{ hidden: { opacity: 0, scale: 0.5 }, show: { opacity: 1, scale: 1, transition: { type: 'spring', stiffness: 420, damping: 14 } } }}>
-                <img src={peri} alt="" draggable={false} className="bob w-[56px]" />
+            {/* 편지 장면(약 2초) → 한마디 → 분류 칩 · 질문 · 안내 · 버튼이 장면이 끝날 무렵(1.45초) 한꺼번에 올라온다 */}
+            <div className="flex flex-col items-center text-center">
+              <PeriLetter />
+              <p aria-hidden className="mb-4 text-[14px] text-[#4e5b6d]">페리가 질문을 골라 왔어요.</p>
+              <motion.div className="w-full" initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 1.45, ease: 'easeOut' }}>
+                <span className="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-[12px] font-semibold text-[#367de5]">{received.tag}</span>
+                <p className="mt-3 mb-2 text-[17px] leading-[1.6] font-bold tracking-[-0.03em] text-balance text-paper">{received.question}</p>
+                <p className="text-[13px] text-[#8995a4]">떠오르는 경험부터 편하게 적어 보세요.</p>
+                <button
+                  type="button"
+                  data-tour="answer-now"
+                  onClick={() => {
+                    setReceived(null)
+                    navigate(`/app/answer/${received.id}`)
+                  }}
+                  className={`mt-5 w-full ${tossButton}`}
+                >
+                  답변하러 가기
+                </button>
+                {/* 보조 정보: 오늘 남은 횟수 (받은 뒤 다시 불러온 값). 나중에 답하려면 창 바깥이나 닫기로 */}
+                {left !== null && <p className="mt-3 text-[12px] text-mute">{left === 0 ? '오늘 받을 수 있는 질문을 모두 받았어요.' : `오늘 ${left}번 더 받을 수 있어요.`}</p>}
               </motion.div>
-              <motion.p variants={RISE} aria-hidden className="mt-3 text-[13px] text-soft">질문을 골라 왔어요.</motion.p>
-              <motion.span variants={RISE} className="mt-4 rounded-full bg-toss/10 px-3 py-1 text-[12px] font-semibold text-toss">{received.tag}</motion.span>
-              <motion.p variants={RISE} className="mt-3 text-[17px] leading-[1.6] font-bold tracking-[-0.02em] text-balance text-paper">
-                {received.question}
-              </motion.p>
-            </motion.div>
-            {/* 보조 정보: 오늘 남은 횟수 (받은 뒤 다시 불러온 값) */}
-            {left !== null && <p className="mt-6 text-center text-[12px] text-mute">{left === 0 ? '오늘 받을 수 있는 질문을 모두 받았어요.' : `오늘 ${left}번 더 받을 수 있어요.`}</p>}
-            <div className={`${left !== null ? 'mt-3' : 'mt-7'} grid grid-cols-[1fr_2fr] gap-2`}>
-              <button type="button" onClick={() => setReceived(null)} className="h-[54px] rounded-2xl bg-tint/[0.05] text-[16px] font-semibold text-soft transition-colors hover:bg-tint/[0.08]">
-                나중에
-              </button>
-              <button
-                type="button"
-                data-tour="answer-now"
-                onClick={() => {
-                  setReceived(null)
-                  navigate(`/app/answer/${received.id}`)
-                }}
-                className={tossButton}
-              >
-                지금 답하기
-              </button>
             </div>
           </>
         )}
@@ -516,8 +509,8 @@ export default function AnswerList() {
 export function AnswerHome() {
   return (
     <div className="mt-[30px] flex min-h-[60svh] flex-col items-center justify-center text-center">
-      <img src={peri} alt="" draggable={false} className="bob w-[64px]" />
-      <p className="mt-5 text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</p>
+      <PeriIdle />
+      <p className="mt-4 text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</p>
       <p className="mt-1.5 text-[14px] text-mute">왼쪽에서 질문을 고르거나, 왼쪽 아래 새 질문 받기를 눌러 보세요.</p>
     </div>
   )

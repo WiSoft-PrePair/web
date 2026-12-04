@@ -14,6 +14,8 @@ export type JobPost = {
   logo: string
   logoFill?: boolean // 색 바탕이 꽉 찬 로고(여백 없이 채움)
   title: string
+  career?: string // 경력 조건 (예: 신입, 경력 3년 이상). 원문에 있을 때만
+  location?: string // 근무 지역 (예: 서울 강남). 원문에 있을 때만
   stack: string[]
   deadline: string | null // 'YYYY-MM-DD', null=상시
   url: string

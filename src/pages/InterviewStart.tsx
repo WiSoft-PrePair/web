@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import peri from '../assets/brand/peri.webp'
+import { PeriIdle } from '../components/PeriIdle'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
 import InterviewPreparation from '../components/InterviewPreparation'
 import { SidebarIcon } from '../components/SidebarIcon'
@@ -55,8 +55,8 @@ export default function InterviewStart() {
           </aside>
           <main className={`min-w-0 px-4 lg:pt-10 lg:pr-10 lg:transition-[padding] lg:duration-300 motion-reduce:transition-none ${collapsed ? 'lg:pl-10' : 'lg:pl-[328px]'}`}>
             <div className="flex min-h-[45svh] flex-col items-center justify-center py-12 text-center lg:mt-[30px] lg:min-h-[60svh] lg:py-0" role="status">
-              <img src={peri} alt="" draggable={false} className="bob w-16" />
-              <p className="mt-5 text-[18px] font-semibold tracking-tight text-paper">
+              <PeriIdle />
+              <p className="mt-4 text-[18px] font-semibold tracking-tight text-paper">
                 {filtering ? '검색 조건에 맞는 질문이 없어요' : '아직 화상 면접 질문이 없어요'}
               </p>
               <p className="mt-1.5 text-[14px] text-mute">
