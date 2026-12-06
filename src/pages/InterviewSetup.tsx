@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { ThemeRoot } from '../components/AppShell'
 import { BottomSheet } from '../components/BottomSheet'
 import { findSet } from '../data/interviewSets'
+import { ApiError } from '../lib/api'
+import { startVideoInterview, type VideoQuestion } from '../lib/videoApi'
 
 type Status = 'loading' | 'ok' | 'denied' | 'none' | 'unsupported'
 
@@ -18,8 +20,6 @@ function statusOf(e: unknown): Status {
 
 /** 작은 소리 막대 칸 수 */
 const BARS = 5
-/** 질문을 띄운 뒤 면접관이 읽는 시간 (목업) */
-const SPEAK_SEC = 3
 
 /**
  * 화상 면접 2단계 · 면접실 (메인 파랑 은은한 배경): 기기 확인과 면접을 한 화면에서.
@@ -27,14 +27,21 @@ const SPEAK_SEC = 3
  * 카드: 시작 전 = 안내 + 마이크·카메라 알약(장치 이름 ▾), 시작 뒤 = Q n/N + 질문. 맨 아래 줄 = 나가기 · 주 버튼(면접 시작 / 답변 완료) · 빈칸.
  * 면접 시작을 누르면 전체 화면으로 바꾼다(브라우저가 막으면 그냥 진행). 끝나거나 나가면 전체 화면을 푼다.
  * 마이크에서 소리가 잡혀야 시작할 수 있다. 카메라는 없어도 진행 가능하다.
- * TODO: interview-service 연동(질문·꼬리질문·TTS), 답변 녹음·음성 인식
+ * 면접 시작을 누르면 서버에서 질문 5개(+ 미리 만든 음성)를 받고, 질문마다 음성을 재생한다.
+ * TODO: 답변 녹음·음성 인식, 답변 제출·종료 API (session_id는 그때 쓴다)
  */
 
 export default function InterviewRoom() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  // TODO: ?mode=portfolio(포트폴리오 맞춤 질문)는 서버가 없어 1세트 질문으로 대신한다
-  const { questions } = findSet(params.get('set'))
+  // TODO: ?mode=portfolio(포트폴리오 맞춤 질문)는 서버가 없어 1세트로 대신한다
+  const { setNo } = findSet(params.get('set'))
+  // 면접 시작 API로 받은 질문(seq 순) · 세션 id (답변 제출 API에서 쓸 예정)
+  const [items, setItems] = useState<VideoQuestion[]>([])
+  const sessionId = useRef<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState('')
+  const questions = items.map((q) => q.question)
   const video = useRef<HTMLVideoElement>(null)
   const meter = useRef<HTMLSpanElement>(null)
 
@@ -58,8 +65,8 @@ export default function InterviewRoom() {
   const [confirmingLeave, setConfirmingLeave] = useState(false) // 종료 버튼을 눌러 확인 창이 떠 있는지
   const [index, setIndex] = useState(0)
   const [seconds, setSeconds] = useState(0)
-  // 지금 질문을 시작한 시각 (답변 시간 = 전체 - 이 값)
-  const [questionStart, setQuestionStart] = useState(0)
+  // 질문 음성이 재생되는 동안 (이때는 답변하기를 누를 수 없다)
+  const [speaking, setSpeaking] = useState(false)
   // 답변하기를 누른 시각 (null = 아직 답변 전). 답변 중일 때만 다음 질문으로 넘어갈 수 있다
   const [answerStart, setAnswerStart] = useState<number | null>(null)
 
@@ -233,11 +240,24 @@ export default function InterviewRoom() {
     }
   }
 
-  const start = () => {
-    if (!ready) return
+  // 면접 시작: 이때 서버에 면접을 만들고(하루 횟수 1회 차감) 질문을 받는다. 요청 중에는 버튼을 막아 두 번 불리지 않게
+  const start = async () => {
+    if (!ready || starting) return
     // 버튼을 누른 순간에만 전체 화면 요청이 허용된다. 거절되거나 지원하지 않으면 그냥 진행
     document.documentElement.requestFullscreen?.().catch(() => {})
-    setStarted(true)
+    setStarting(true)
+    setStartError('')
+    try {
+      const r = await startVideoInterview(setNo)
+      sessionId.current = r.sessionId
+      setItems(r.questions)
+      setStarted(true)
+    } catch (e) {
+      exitFullscreen()
+      setStartError(e instanceof ApiError ? e.message : '면접을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+    } finally {
+      setStarting(false)
+    }
   }
   const exitFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
@@ -257,10 +277,28 @@ export default function InterviewRoom() {
       return navigate('/app/interview/new', { replace: true })
     }
     setIndex(index + 1)
-    setQuestionStart(seconds)
     setAnswerStart(null)
   }
-  const speaking = started && seconds - questionStart < SPEAK_SEC
+
+  // 질문마다 미리 만든 음성을 재생한다. 끝나거나 재생하지 못하면 바로 답변할 수 있게
+  const audioUrl = started ? items[index]?.audioUrl : undefined
+  useEffect(() => {
+    if (!audioUrl) return
+    const audio = new Audio(audioUrl)
+    const begin = () => setSpeaking(true)
+    const done = () => setSpeaking(false)
+    audio.addEventListener('play', begin)
+    audio.addEventListener('ended', done)
+    audio.addEventListener('error', done)
+    audio.play().catch(done)
+    return () => {
+      audio.removeEventListener('play', begin)
+      audio.removeEventListener('ended', done)
+      audio.removeEventListener('error', done)
+      audio.pause()
+      setSpeaking(false)
+    }
+  }, [audioUrl])
   const answering = answerStart !== null
   const answerSec = answering ? seconds - answerStart : 0
 
@@ -369,7 +407,7 @@ export default function InterviewRoom() {
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
-                className="max-w-[560px] text-[17px] leading-[1.6] font-semibold tracking-[-0.02em] break-keep text-paper"
+                className="mt-[30px] max-w-[560px] text-[17px] leading-[1.6] font-semibold tracking-[-0.02em] break-keep text-paper"
               >
                 {questions[index]}
               </motion.p>
@@ -379,7 +417,11 @@ export default function InterviewRoom() {
             <>
               <p className="text-[17px] leading-[1.6] font-semibold tracking-[-0.02em] text-paper">기기를 확인해 주세요</p>
               <p className="mt-1.5 text-[13px] break-keep text-mute">스피커를 눌러 소리를 듣고, 마이크에 한마디 해 보세요.</p>
-              {deviceError && <p role="alert" className="mt-3 text-[13px] text-mute">{deviceError}</p>}
+              {startError ? (
+                <p role="alert" className="mt-3 text-[13px] text-[#f04452]">{startError}</p>
+              ) : (
+                deviceError && <p role="alert" className="mt-3 text-[13px] text-mute">{deviceError}</p>
+              )}
               {!deviceError && <span aria-live="polite" className="sr-only">{playing ? '테스트음 재생 중' : speakerChecked && !micReady ? '마이크에 대고 말해 보세요.' : ''}</span>}
               {speakerChecked && blocked && micStatus !== 'unsupported' && (
                 <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 text-[14px] font-medium text-paper underline underline-offset-4">
@@ -451,11 +493,11 @@ export default function InterviewRoom() {
               // 처음부터 자리에 두고, 스피커·마이크 확인이 끝나면(ready) 켜진다. 다음 질문과 같은 글자 버튼
               <button
                 type="button"
-                onClick={start}
-                disabled={!ready}
+                onClick={() => void start()}
+                disabled={!ready || starting}
                 className="group -mr-2 flex h-11 items-center gap-1 rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-sub transition-colors enabled:hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
               >
-                면접 시작
+                {starting ? '시작하는 중…' : '면접 시작'}
                 <svg viewBox="0 0 24 24" className="size-3.5 transition-transform duration-200 group-enabled:group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M5 12h14m-5-6 6 6-6 6" />
                 </svg>

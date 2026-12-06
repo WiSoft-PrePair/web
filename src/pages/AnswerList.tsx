@@ -404,7 +404,7 @@ export default function AnswerList() {
               disabled={creating && (left === 0 || assigning)}
               className="h-11 w-full rounded-xl bg-toss text-[14px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(49,130,246,0.6)] transition-[background-color,transform] hover:bg-toss-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-toss disabled:active:scale-100"
             >
-              {!creating ? '새 질문 받기' : left === 0 ? '내일 다시 받을 수 있어요' : '질문 받기'}
+              {!creating ? '새 질문 받기' : '질문 받기'}
             </button>
             <AnimatePresence>
               {creating && (
