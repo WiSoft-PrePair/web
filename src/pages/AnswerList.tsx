@@ -2,7 +2,6 @@ import { SidebarIcon } from '../components/SidebarIcon'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useOutletContext } from 'react-router'
-import { PeriIdle } from '../components/PeriIdle'
 import { PeriLetter } from '../components/PeriLetter'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
 import { tossButton } from '../components/auth'
@@ -556,7 +555,7 @@ export default function AnswerList() {
 
 /** 질문을 아직 안 고른 오른쪽 화면 (넓은 화면만 보인다) */
 export function AnswerHome() {
-  // 페리 → 제목 → 설명이 차례로 올라온다 (화상 면접 빈 화면과 같은 값. 동작 줄이기면 바로 보임)
+  // 제목 → 설명이 차례로 올라온다 (화상 면접 빈 화면과 같은 값. 동작 줄이기면 바로 보임)
   const reduce = useReducedMotion()
   const rise = (i: number) => ({
     initial: reduce ? false : { opacity: 0, y: 10 },
@@ -564,12 +563,9 @@ export function AnswerHome() {
     transition: { duration: 0.5, delay: 0.1 + i * 0.12, ease: [0.22, 1, 0.36, 1] as const },
   })
   return (
-    <div className="mt-[30px] flex min-h-[60svh] flex-col items-center justify-center text-center">
-      <motion.div {...rise(0)}>
-        <PeriIdle />
-      </motion.div>
-      <motion.p {...rise(1)} className="mt-4 text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</motion.p>
-      <motion.p {...rise(2)} className="mt-1 text-[14px] text-mute">왼쪽에서 질문을 고르거나, 왼쪽 아래 새 질문 받기를 눌러 보세요.</motion.p>
+    <div className="mt-[36px] flex min-h-[60svh] flex-col items-center justify-center text-center">
+      <motion.p {...rise(0)} className="text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</motion.p>
+      <motion.p {...rise(1)} className="mt-1 text-[14px] text-mute">왼쪽에서 질문을 고르거나, 왼쪽 아래 새 질문 받기를 눌러 보세요.</motion.p>
     </div>
   )
 }

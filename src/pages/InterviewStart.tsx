@@ -1,6 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
-import { PeriIdle } from '../components/PeriIdle'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
 import InterviewPreparation from '../components/InterviewPreparation'
 import { SidebarIcon } from '../components/SidebarIcon'
@@ -10,7 +9,7 @@ export default function InterviewStart() {
   const [query, setQuery] = useState('')
   const [preparing, setPreparing] = useState(false)
   const filtering = query.trim() !== ''
-  // 빈 화면: 페리 → 제목 → 설명이 차례로 올라온다 (동작 줄이기면 바로 보임)
+  // 빈 화면: 제목 → 설명이 차례로 올라온다 (동작 줄이기면 바로 보임)
   const reduce = useReducedMotion()
   const rise = (i: number) => ({
     initial: reduce ? false : { opacity: 0, y: 10 },
@@ -62,14 +61,11 @@ export default function InterviewStart() {
             <InterviewPreparation open={preparing} onOpenChange={setPreparing} />
           </aside>
           <main className={`min-w-0 px-4 lg:pt-10 lg:pr-10 lg:transition-[padding] lg:duration-300 motion-reduce:transition-none ${collapsed ? 'lg:pl-10' : 'lg:pl-[328px]'}`}>
-            <div className="flex min-h-[45svh] flex-col items-center justify-center py-12 text-center lg:mt-[30px] lg:min-h-[60svh] lg:py-0" role="status">
-              <motion.div {...rise(0)}>
-                <PeriIdle />
-              </motion.div>
-              <motion.p {...rise(1)} className="mt-4 text-[18px] font-semibold tracking-tight text-paper">
+            <div className="flex min-h-[45svh] flex-col items-center justify-center py-12 text-center lg:mt-[36px] lg:min-h-[60svh] lg:py-0" role="status">
+              <motion.p {...rise(0)} className="text-[18px] font-semibold tracking-tight text-paper">
                 {filtering ? '검색 조건에 맞는 질문이 없어요' : '카메라 앞에서 말하며 연습해 봐요'}
               </motion.p>
-              <motion.p {...rise(2)} className="mt-1 text-[14px] text-mute">
+              <motion.p {...rise(1)} className="mt-1 text-[14px] text-mute">
                 {filtering ? '다른 검색어로 찾아보세요.' : '왼쪽 아래 화상 면접 시작을 누르고, 질문 유형을 골라 보세요.'}
               </motion.p>
             </div>
