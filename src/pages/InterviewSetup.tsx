@@ -22,9 +22,9 @@ const BARS = 5
 const SPEAK_SEC = 3
 
 /**
- * 화상 면접 2단계 · 면접실 (밝은 흰 화면): 기기 확인과 면접을 한 화면에서.
- * 왼쪽 위 질문 카드, 가운데 AI 면접관 원 + 상태 문구 + 버튼(시작 전 = 면접 시작, 시작 뒤 = 답변 완료), 오른쪽 아래 내 카메라(작게),
- * 아래 가운데 마이크·스피커·카메라 알약(장치 이름 ▾) + 종료.
+ * 화상 면접 2단계 · 면접실 (메인 파랑 은은한 배경): 기기 확인과 면접을 한 화면에서.
+ * 가운데 AI 면접관 원 + 상태 문구, 오른쪽 위 내 카메라(작게), 아래 가운데 흰 카드.
+ * 카드: 시작 전 = 안내 + 마이크·카메라 알약(장치 이름 ▾), 시작 뒤 = Q n/N + 질문. 맨 아래 줄 = 나가기 · 주 버튼(면접 시작 / 답변 완료) · 빈칸.
  * 면접 시작을 누르면 전체 화면으로 바꾼다(브라우저가 막으면 그냥 진행). 끝나거나 나가면 전체 화면을 푼다.
  * 마이크에서 소리가 잡혀야 시작할 수 있다. 카메라는 없어도 진행 가능하다.
  * TODO: interview-service 연동(질문·꼬리질문·TTS), 답변 녹음·음성 인식
@@ -60,6 +60,8 @@ export default function InterviewRoom() {
   const [seconds, setSeconds] = useState(0)
   // 지금 질문을 시작한 시각 (답변 시간 = 전체 - 이 값)
   const [questionStart, setQuestionStart] = useState(0)
+  // 답변하기를 누른 시각 (null = 아직 답변 전). 답변 중일 때만 다음 질문으로 넘어갈 수 있다
+  const [answerStart, setAnswerStart] = useState<number | null>(null)
 
   const live = useRef<{ cam: MediaStream | null; mic: MediaStream | null }>({ cam: null, mic: null })
   const deviceRequest = useRef({ cam: 0, mic: 0 })
@@ -256,12 +258,15 @@ export default function InterviewRoom() {
     }
     setIndex(index + 1)
     setQuestionStart(seconds)
+    setAnswerStart(null)
   }
   const speaking = started && seconds - questionStart < SPEAK_SEC
+  const answering = answerStart !== null
+  const answerSec = answering ? seconds - answerStart : 0
 
-  // 스페이스 키로도 다음으로 (버튼에 포커스가 있으면 버튼 자체 동작에 맡긴다)
+  // 스페이스 키로도 다음 질문으로 (답변 중일 때만. 버튼에 포커스가 있으면 버튼 자체 동작에 맡긴다)
   useEffect(() => {
-    if (!started || confirmingLeave) return // 종료 확인 창이 떠 있으면 Space로 넘기지 않는다
+    if (!started || !answering || confirmingLeave) return // 종료 확인 창이 떠 있으면 Space로 넘기지 않는다
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat || (e.target as HTMLElement).closest('button, input, textarea, select')) return
       e.preventDefault()
@@ -275,7 +280,7 @@ export default function InterviewRoom() {
   const meterBars = (ref: typeof meter) => (
     <span ref={ref} className="flex h-3 items-end gap-[2px]" aria-hidden>
       {Array.from({ length: BARS }, (_, i) => (
-        <span key={i} data-on="false" style={{ height: `${40 + i * 15}%` }} className="w-[3px] rounded-full bg-tint/15 transition-colors duration-75 data-[on=true]:bg-toss" />
+        <span key={i} data-on="false" style={{ height: `${40 + i * 15}%` }} className="w-[3px] rounded-full bg-white/20 transition-colors duration-75 data-[on=true]:bg-white" />
       ))}
     </span>
   )
@@ -288,51 +293,21 @@ export default function InterviewRoom() {
   const deviceError = speakerError || (speakerChecked ? micMessages[micStatus] : undefined)
 
   return (
-    <ThemeRoot className="relative h-svh overflow-hidden bg-[radial-gradient(ellipse_at_top,#edf5ff,#f8fbff_76%)] text-soft">
-      {/* 왼쪽 위: 질문 카드 (시작 전에는 면접 안내) */}
-      <section
-        aria-live="polite"
-        className={`absolute top-6 left-6 rounded-3xl bg-card shadow-card max-md:top-4 max-md:left-4 ${started ? 'w-[min(440px,calc(100vw-32px))] p-5' : 'w-[min(320px,calc(100vw-32px))] p-4'}`}
-      >
-        {started ? (
-          <>
-            <p className="flex items-baseline gap-1 pl-1 font-semibold text-paper">
-              <span className="text-[17px]">질문 {index + 1}</span>
-              <span className="text-[13px] font-medium text-mute">/{questions.length}</span>
-            </p>
-            <p className="mt-2.5 pl-1 text-[12px] text-mute">질문 내용</p>
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-              className="mt-2 pl-1 text-[14px] leading-[1.65] break-keep text-paper"
-            >
-              {questions[index]}
-            </motion.div>
-          </>
-        ) : (
-          // 시작 전: 몇 개 · 얼마나 걸리는지 + 진행 방법 세 줄 (색 없이 연한 번호 + 글)
-          <>
-            <p className="text-[16px] leading-snug font-semibold tracking-tight text-paper">곧 면접을 시작해요</p>
-            <p className="mt-1.5 text-[12px] leading-4 text-mute tabular-nums">
-              질문 {questions.length}개 · 약 10분
-            </p>
-            <ol className="mt-4 space-y-1.5 text-[13px] leading-5 break-keep text-sub">
-              {['화면에 표시된 질문을 읽어 주세요.', '편하게 말로 답해 주세요.', '다 말했으면 답변 완료를 눌러 주세요.'].map((t, i) => (
-                <li key={t} className="flex items-baseline gap-1">
-                  <span aria-hidden="true" className="shrink-0 text-[12px] text-mute tabular-nums">{i + 1}.</span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ol>
-          </>
+    <ThemeRoot className="relative flex h-svh flex-col overflow-hidden bg-[radial-gradient(ellipse_60%_55%_at_50%_48%,#dceaff,#f3f8ff_62%,#fbfdff)] text-soft">
+      {/* 오른쪽 위: 내 카메라 (작게) */}
+      <div className="absolute top-6 right-6 z-10 aspect-[4/3] w-[clamp(140px,18vw,260px)] overflow-hidden rounded-2xl bg-toss/[0.06] shadow-card max-md:top-4 max-md:right-4 max-md:w-28">
+        <video ref={video} autoPlay playsInline muted className={`h-full w-full -scale-x-100 object-cover ${cam && camOn ? '' : 'hidden'}`} />
+        {!(cam && camOn) && (
+          <div className="grid h-full place-items-center px-3 text-center text-[12px] text-mute">
+            {camStatus === 'loading' ? '카메라를 켜는 중…' : !cam ? (camStatus === 'denied' ? '카메라 권한이 꺼져 있어요' : '카메라 없음') : '카메라 꺼짐'}
+          </div>
         )}
-      </section>
+        <span className="absolute bottom-2 left-2 rounded bg-black/40 px-1.5 py-0.5 text-[11px] text-white">나</span>
+      </div>
 
-      {/* 가운데: AI 면접관 원 + 상태 + 버튼 */}
-      <main className="grid h-full place-items-center px-6">
-        <div className={`flex flex-col items-center ${started ? 'translate-y-4' : ''}`}>
+      {/* 가운데: AI 면접관 원 + 상태 (나중에 페리 자리). 카드와 한 묶음으로 보이게 카드 쪽(아래)에 붙인다 */}
+      <main className="flex min-h-0 flex-1 items-end justify-center px-6 pb-[174px] max-md:pb-16">
+        <div className="flex flex-col items-center">
           <div className={`relative grid place-items-center ${started ? 'size-36' : 'size-28'}`}>
             <motion.span
               aria-hidden
@@ -360,8 +335,8 @@ export default function InterviewRoom() {
               disabled={started || playing}
               whileHover={started || playing ? undefined : { scale: 1.04 }}
               whileTap={started || playing ? undefined : { scale: 0.96 }}
-              // 시작 전: 테두리 없이 옅은 파랑 바탕 (아래 파란 시작 버튼과 한 묶음). 시작 뒤: 흰 바탕 + 테두리로 말하는 중/답변 차례를 구분
-              className={`relative grid place-items-center rounded-full border-2 transition-colors duration-300 disabled:cursor-default ${started ? 'size-32' : 'size-24'} ${started ? `bg-white ${speaking ? 'border-toss/30' : 'border-toss'}` : 'border-transparent bg-toss/10 enabled:hover:bg-toss/15'}`}
+              // 시작 전: 테두리 없이 옅은 파랑 바탕. 시작 뒤: 흰 바탕 + 테두리로 말하는 중/답변 차례를 구분
+              className={`relative grid place-items-center rounded-full border-2 transition-colors duration-300 disabled:cursor-default ${started ? 'size-32' : 'size-24'} ${started ? `bg-white ${speaking ? 'border-toss/30' : 'border-toss'}` : 'border-transparent bg-white/70 enabled:hover:bg-white'}`}
             >
               {started || playing ? (
                 <Wave active={speaking || playing} />
@@ -375,86 +350,120 @@ export default function InterviewRoom() {
             </motion.button>
           </div>
           {/* 질문을 읽는 동안은 비워 두고, 답변 차례에만 안내한다. 자리(min-h)는 남겨 문구가 나타날 때 원이 들썩이지 않게 */}
-          {started && <p aria-live="polite" className="mt-6 min-h-6 text-center text-[15px] text-mute">{speaking ? '' : '이제 답변할 차례예요. 편하게 말해 주세요.'}</p>}
-
-          {/* 원과 아래 버튼 사이 32px (시작 전에는 원 둘레 잔물결이 버튼에 닿지 않게) */}
-          <div className="mt-8 min-h-11">
-            {started ? (
-              speaking ? null : (
-                <motion.button
-                  type="button"
-                  onClick={next}
-                  aria-keyshortcuts="Space"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  // '면접 시작'과 같은 알약 모양 (높이·글자·그림자·누름 효과). 오른쪽은 화살표 대신 Space 표시
-                  className="flex h-11 items-center gap-2 rounded-full bg-toss pr-4 pl-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(49,130,246,0.6)] transition-[background-color,scale] hover:bg-toss-hover active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
-                >
-                  {last ? '면접 마치기' : '답변 완료'}
-                  <kbd aria-hidden="true" className="hidden rounded-full bg-white/20 px-2 py-0.5 font-sans text-[11px] leading-none font-medium md:inline">Space</kbd>
-                </motion.button>
-              )
-            ) : (
-              speakerChecked ? (
-                // 스피커 확인이 끝나면 그 자리에 알약 버튼(면접 시작 →)이 나타난다.
-                // 등장 효과는 바깥 겹에: 버튼에 걸면 투명도 1이 비활성 표시(disabled:opacity-30)를 덮어쓴다
-                <motion.div className="flex flex-col items-center" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-                  <button
-                    type="button"
-                    onClick={start}
-                    disabled={!ready}
-                    className="group flex h-11 items-center gap-1.5 rounded-full bg-toss pr-5 pl-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(49,130,246,0.6)] transition-[background-color,scale,box-shadow] hover:bg-toss-hover enabled:active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
-                  >
-                    면접 시작
-                    <svg viewBox="0 0 24 24" className="size-4 transition-transform duration-200 group-enabled:group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M5 12h14m-5-6 6 6-6 6" />
-                    </svg>
-                  </button>
-                </motion.div>
-              ) : (
-                <p className="flex h-11 items-center text-[14px] text-mute">{playing ? '소리가 들리면 준비 완료예요.' : '스피커를 눌러 소리가 들리는지 확인해 주세요.'}</p>
-              )
-            )}
-          </div>
-          {!started && deviceError && <p role="alert" className="mt-3 text-center text-[13px] text-mute">{deviceError}</p>}
-          {!started && !deviceError && <span aria-live="polite" className="sr-only">{playing ? '테스트음 재생 중' : speakerChecked && !micReady ? '마이크에 대고 말해 보세요.' : ''}</span>}
-          {!started && speakerChecked && blocked && micStatus !== 'unsupported' && (
-            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 text-[14px] font-medium text-paper underline underline-offset-4">
-              다시 시도
-            </button>
-          )}
+          {started && <p aria-live="polite" className="mt-6 min-h-6 text-center text-[15px] text-mute">{speaking ? '' : answering ? '편하게 말해 주세요. 다 말했으면 다음 질문을 눌러 주세요.' : '답변하기를 누르고 말해 주세요.'}</p>}
         </div>
       </main>
 
-      {/* 오른쪽 아래: 내 카메라 (작게) */}
-      <div className="absolute right-6 bottom-24 aspect-[4/3] w-[clamp(140px,18vw,260px)] overflow-hidden rounded-2xl bg-toss/[0.04] shadow-card max-md:right-4 max-md:bottom-[88px] max-md:w-28">
-        <video ref={video} autoPlay playsInline muted className={`h-full w-full -scale-x-100 object-cover ${cam && camOn ? '' : 'hidden'}`} />
-        {!(cam && camOn) && (
-          <div className="grid h-full place-items-center px-3 text-center text-[12px] text-mute">
-            {camStatus === 'loading' ? '카메라를 켜는 중…' : !cam ? (camStatus === 'denied' ? '카메라 권한이 꺼져 있어요' : '카메라 없음') : '카메라 꺼짐'}
-          </div>
-        )}
-        <span className="absolute bottom-2 left-2 rounded bg-black/40 px-1.5 py-0.5 text-[11px] text-white">나</span>
-      </div>
+      {/* 아래 가운데: 흰 카드. 시작 전 = 안내 + 기기 확인, 시작 뒤 = 질문. 맨 아래 줄 = 나가기(왼쪽) · 주 버튼(가운데) · 빈칸(오른쪽) */}
+      <section aria-live="polite" className="relative z-10 mx-auto mb-6 w-[min(720px,calc(100vw-32px))] shrink-0 rounded-3xl bg-card px-6 pt-6 pb-3.5 shadow-card max-md:mb-4 max-md:px-4">
+        {/* 카드 높이는 모든 단계에서 같게: 내용 칸 높이를 고정한다 */}
+        <div className="relative flex h-[120px] flex-col items-center justify-center pt-1 text-center">
+          {started ? (
+            // 질문 칩은 카드 맨 위에 따로, 질문은 내용 칸 가운데
+            <>
+              <span className="absolute top-1.5 rounded-full border border-line px-3 py-1 text-[12px] font-semibold text-paper tabular-nums">
+                Q {index + 1}/{questions.length}
+              </span>
+              <motion.p
+                key={index}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+                className="max-w-[560px] text-[17px] leading-[1.6] font-semibold tracking-[-0.02em] break-keep text-paper"
+              >
+                {questions[index]}
+              </motion.p>
+            </>
+          ) : (
+            // 시작 전: 할 일 한 줄 + 기기(마이크·카메라) 확인
+            <>
+              <p className="text-[17px] leading-[1.6] font-semibold tracking-[-0.02em] text-paper">기기를 확인해 주세요</p>
+              <p className="mt-1.5 text-[13px] break-keep text-mute">스피커를 눌러 소리를 듣고, 마이크에 한마디 해 보세요.</p>
+              {deviceError && <p role="alert" className="mt-3 text-[13px] text-mute">{deviceError}</p>}
+              {!deviceError && <span aria-live="polite" className="sr-only">{playing ? '테스트음 재생 중' : speakerChecked && !micReady ? '마이크에 대고 말해 보세요.' : ''}</span>}
+              {speakerChecked && blocked && micStatus !== 'unsupported' && (
+                <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 text-[14px] font-medium text-paper underline underline-offset-4">
+                  다시 시도
+                </button>
+              )}
+            </>
+          )}
+        </div>
 
-      <footer aria-label="면접 기기 조작" className="absolute inset-x-0 bottom-5 flex items-center justify-center gap-1.5 px-2 sm:gap-2 sm:px-4">
-        <DevicePill icon={MIC_ICON} off={!micOn} label="마이크" devices={mics} value={deviceOf(mic)} onPick={(id) => switchDevice('mic', id)} onToggle={toggleMic}>
-          {meterBars(meter)}
-        </DevicePill>
-        <DevicePill icon={CAM_ICON} off={!camOn || !cam} label="카메라" devices={cams} value={deviceOf(cam)} onPick={(id) => switchDevice('cam', id)} onToggle={toggleCam} />
-        <button
-          type="button"
-          onClick={() => setConfirmingLeave(true)}
-          aria-label="면접 나가기"
-          title="면접 나가기"
-          className="ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#f04452] text-white transition-colors hover:bg-[#e03a48] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e03a48]"
-        >
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden>
-            <path d="M12 9c-2.6 0-5.1.5-7.3 1.6-.8.4-1.2 1.2-1.1 2.1l.3 1.8c.1.7.8 1.2 1.5 1.1l2.9-.5c.6-.1 1.1-.6 1.2-1.2l.2-1.5c1.5-.4 3.1-.4 4.6 0l.2 1.5c.1.6.6 1.1 1.2 1.2l2.9.5c.7.1 1.4-.4 1.5-1.1l.3-1.8c.1-.9-.3-1.7-1.1-2.1C17.1 9.5 14.6 9 12 9Z" />
-          </svg>
-        </button>
-      </footer>
+        <div className="mt-[26px] grid grid-cols-[1fr_auto_1fr] items-center gap-3 max-sm:gap-1.5">
+          <button
+            type="button"
+            onClick={() => setConfirmingLeave(true)}
+            className="-ml-2 h-11 justify-self-start rounded-full px-2 text-[13px] font-medium text-sub transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-toss"
+          >
+            나가기
+          </button>
+          <div className="flex min-h-11 items-center justify-center">
+            {started ? (
+              answering ? (
+                // 답변 중: 누를 수 없는 상태 표시 (끝내기는 다음 질문 하나로)
+                <span role="status" className="flex h-10 items-center gap-2 rounded-full bg-[#191F28] pr-4 pl-3.5 text-[13px] font-semibold text-white">
+                  <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-[#f04452] motion-reduce:animate-none" />
+                  답변 중
+                  <span className="font-medium text-white/60 tabular-nums">{Math.floor(answerSec / 60)}:{String(answerSec % 60).padStart(2, '0')}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAnswerStart(seconds)}
+                  disabled={speaking}
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#191F28] pr-4 pl-3.5 text-[13px] font-semibold whitespace-nowrap text-white transition-[background-color,scale] enabled:hover:bg-[#333D4B] enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-25"
+                >
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d={MIC_ICON} />
+                  </svg>
+                  답변하기
+                </button>
+              )
+            ) : (
+              // 시작 전: 가운데에 마이크·카메라 알약
+              <div className="flex items-center gap-2 max-sm:gap-1">
+                <DevicePill icon={MIC_ICON} off={!micOn} label="마이크" devices={mics} value={deviceOf(mic)} onPick={(id) => switchDevice('mic', id)} onToggle={toggleMic}>
+                  {meterBars(meter)}
+                </DevicePill>
+                <DevicePill icon={CAM_ICON} off={!camOn || !cam} label="카메라" devices={cams} value={deviceOf(cam)} onPick={(id) => switchDevice('cam', id)} onToggle={toggleCam} />
+              </div>
+            )}
+          </div>
+          {/* 오른쪽: 시작 전에는 면접 시작, 시작 뒤에는 빈칸 */}
+          <div className="flex justify-end">
+            {started && (
+              // 다음 질문: 답변 중일 때만 켜진다 (Space로도). 마지막 질문은 면접 마치기
+              <button
+                type="button"
+                onClick={next}
+                disabled={!answering}
+                aria-keyshortcuts="Space"
+                className="group -mr-2 flex h-11 items-center gap-1 rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-sub transition-colors enabled:hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {last ? '면접 마치기' : '다음 질문'}
+                <svg viewBox="0 0 24 24" className="size-3.5 transition-transform duration-200 group-enabled:group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 12h14m-5-6 6 6-6 6" />
+                </svg>
+              </button>
+            )}
+            {!started && (
+              // 처음부터 자리에 두고, 스피커·마이크 확인이 끝나면(ready) 켜진다. 다음 질문과 같은 글자 버튼
+              <button
+                type="button"
+                onClick={start}
+                disabled={!ready}
+                className="group -mr-2 flex h-11 items-center gap-1 rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-sub transition-colors enabled:hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                면접 시작
+                <svg viewBox="0 0 24 24" className="size-3.5 transition-transform duration-200 group-enabled:group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 12h14m-5-6 6 6-6 6" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* 종료 확인: 면접 중이면 진행 상황과 나가면 생기는 일을, 시작 전이면 짧게 안내한다. 닫기(X) 없이 버튼 두 개로만 */}
       <BottomSheet open={confirmingLeave} title={started ? '면접을 끝낼까요?' : '면접을 그만둘까요?'} compact hideClose onClose={() => setConfirmingLeave(false)}>
@@ -503,7 +512,7 @@ export default function InterviewRoom() {
   )
 }
 
-const TOOLBAR_BUTTON = 'flex h-11 shrink-0 flex-col items-center justify-center gap-0.5 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-toss sm:flex-row sm:gap-2 sm:text-[13px]'
+const TOOLBAR_BUTTON = 'flex h-full shrink-0 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-toss sm:flex-row sm:gap-2 sm:text-[13px]'
 const CAM_ICON = 'M3 7.5A1.5 1.5 0 0 1 4.5 6h9A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 16.5v-9Z M15 10.5l6-3.5v10l-6-3.5'
 const MIC_ICON = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z M19 11a7 7 0 0 1-14 0M12 18v3'
 
@@ -511,7 +520,7 @@ function PillIcon({ d, off }: { d: string; off?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className={`h-[18px] w-[18px] shrink-0 ${off ? 'text-[#f04452]' : ''}`}
+      className={`h-[18px] w-[18px] shrink-0 ${off ? 'text-[#ff6b77]' : ''}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"
@@ -546,19 +555,19 @@ function DevicePill({
   children?: ReactNode
 }) {
   return (
-    <div className="flex h-11 shrink-0 items-center rounded-full bg-toss/[0.04] text-sub">
+    <div className="flex h-10 shrink-0 items-center rounded-full bg-[#191F28] text-white/85">
       <button
         type="button"
         onClick={onToggle}
         aria-label={off ? `${label} 켜기` : `${label} 끄기`}
         title={off ? `${label} 켜기` : `${label} 끄기`}
-        className={`${TOOLBAR_BUTTON} rounded-lg pr-1 pl-3 hover:text-toss focus-visible:outline-offset-[-3px]`}
+        className={`${TOOLBAR_BUTTON} rounded-lg pr-1 pl-3 hover:text-white focus-visible:outline-offset-[-3px]`}
       >
         <PillIcon d={icon} off={off} />
         <span>{label}</span>
         {children && <span className="hidden sm:inline-flex">{children}</span>}
       </button>
-      <label className="relative grid h-full w-7 shrink-0 place-items-center transition-colors hover:text-paper has-[:focus-visible]:text-paper">
+      <label className="relative grid h-full w-7 shrink-0 place-items-center pr-1 text-white/60 transition-colors hover:text-white has-[:focus-visible]:text-white">
         <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="m6 9 6 6 6-6" />
         </svg>
