@@ -91,7 +91,7 @@
   mask-image: linear-gradient(to bottom, transparent 0, #000 220px, transparent 75%);
 }
 /* 좁은 화면은 헤더 아래 메뉴 줄이 하나 더 있다 */
-@media (max-width: 767px) {
+@media (max-width: 639px) {
   [data-theme="light"] .app-panel {
     --panel-h: calc(100svh - 91px);
     margin-top: 91px;

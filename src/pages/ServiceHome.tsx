@@ -1,18 +1,13 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useEffect } from 'react'
-import { Link } from 'react-router'
-import jobs from '../assets/icons/jobs.webp'
-import reward from '../assets/icons/reward.webp'
-import text from '../assets/icons/text.webp'
-import video from '../assets/icons/video.webp'
 import { AppHeader, Panel, ThemeRoot, useSoon } from '../components/AppShell'
-import { HeroTablet } from '../components/HeroTablet'
+import { ServiceHero } from '../components/ServiceHero'
 import { daysLeft, type JobPost, openPosts } from '../data/jobs'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
 /**
- * 서비스 홈 (화면만, API 연동은 아직): 히어로(3D 말풍선 애니메이션 + 큰 글씨) → 면접 바로가기 아이콘 줄.
+ * 서비스 홈: 소개 문구 → 개발자 공고.
  */
 export default function ServiceHome() {
   const { soon, toast } = useSoon()
@@ -31,85 +26,11 @@ export default function ServiceHome() {
     <ThemeRoot className="min-h-svh text-soft [--side:var(--gutter)] lg:[--side:clamp(40px,6.25vw,120px)]">
       <AppHeader layout="inset" />
       <Panel className="app-panel-main">
-      <motion.main
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: EASE }}
-        className="mx-auto max-w-[calc(960px+2*var(--side))] px-[var(--side)] pt-24 pb-16 xl:pt-28 in-data-[theme=light]:pt-14 xl:in-data-[theme=light]:pt-6"
-      >
-        {/* 보이는 화면이 낮으면(크롬 탭·북마크 줄, 노트북 등) 히어로를 위로 당겨 공고 카드까지 한눈에. 캐릭터 칸 위쪽은 투명한 빈 공간이라 당겨도 헤더에 붙지 않는다 */}
-        <section className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 md:grid-cols-[55fr_45fr] md:gap-12 md:pt-10 md:[@media(max-height:860px)]:pt-5">
-          {/* 넓은 화면: 히어로는 아래 공고와 같은 너비. 글 55% · 캐릭터 45% 두 열, 제목 왼쪽 선은 공고 제목과 같다.
-              캐릭터 그림은 보이는 몸체가 이미지 가운데에 있어(투명 여백 위 32 · 아래 33px / 640), 세로 가운데 정렬만으로 글 묶음과 중심이 맞는다. 글은 눈으로 보기에 맞춰 오른쪽 100px · 위 8px (설명이 빠져 가운데 정렬로 내려간 만큼 되돌림) */}
-          <div className="md:translate-x-[100px] md:-translate-y-[8px]">
-            {/* 제목 두 줄 → 설명 순서로 0.12초씩 아래에서 올라오며 나타난다 (동작 줄이기면 바로) */}
-            {/* 단어별 색 대비로 읽는 리듬: 회색(혼자 하던 · 이제 · 와 함께)과 검정(면접 준비, · PrePair)이 번갈아 핵심 단어만 진하게. 브랜드 파랑은 위 배지가 맡는다. 굵기는 하나로, 자간은 살짝 풀고 단어 간격은 조금 넓혀 색이 바뀌어도 한 문장으로 이어지게 */}
-            {/* 소개 배지: 제목 왼쪽 선에 맞춘 캡슐. 흰 반투명 + 아주 옅은 파란 테두리 + 부드러운 그림자로 배경 위에 살짝 뜬다. 제목보다 작게 */}
-            <Line
-              i={0}
-              className="inline-flex h-[35px] items-center rounded-full border border-[#3182F6]/15 bg-white/70 px-5 text-[13px] font-semibold tracking-[-0.01em] text-[#3182F6] shadow-[0_6px_20px_-8px_rgba(49,130,246,0.28)] backdrop-blur-sm md:h-10 md:text-[14px]"
-            >
-              신입 개발자를 위한 AI 면접 파트너
-            </Line>
-            <h1 className="mt-5 text-[32px] leading-[1.25] font-extrabold tracking-[-0.04em] [word-spacing:0.04em] text-[#191F28] sm:text-[44px] lg:text-[48px]">
-              <Line i={1}>
-                <span className="text-[#87939F]">혼자 하던</span> 면접 준비,
-              </Line>
-              <Line i={2}>
-                <span className="text-[#87939F]">이제</span> PrePair<span className="text-[#87939F]">와 함께</span>
-              </Line>
-            </h1>
-          </div>
-          {/* 캐릭터 칸 뒤에만 옅은 하늘색 빛 (캐릭터보다 조금 크게, 글자·아래쪽은 흰색에 가깝게).
-              글이 먼저(왼쪽·모바일은 위), 캐릭터는 오른쪽(모바일은 아래). 캐릭터 칸 위쪽은 투명한 빈 공간이라 모바일에선 글 쪽으로 당긴다. 넓은 화면은 오른쪽 열 가운데 */}
-          <div className="relative -mt-4 md:mt-0">
-            <div aria-hidden className="pointer-events-none absolute -inset-[10%] [background:radial-gradient(closest-side,#e9f2ff,rgba(233,242,255,0.55)_55%,transparent)]" />
-            {/* 그림 위아래 투명 여백이 약 10%라, 폭을 이전 캐릭터와 비슷한 크기로 보이게 잡는다 */}
-            <div className="relative mx-auto w-[min(86%,360px)]">
-              <HeroTablet />
-            </div>
-          </div>
-        </section>
-
-        {/* 바로가기: 전체 가운데. 넓은 화면은 캐릭터 칸 아래 투명 여백(약 62px)을 빼고 실제 몸체 아래에서 약 62px 떨어지게 */}
-        <nav aria-label="면접 바로가기" className="mt-2 flex justify-center gap-6 sm:gap-10 md:mt-9">
-          {[
-            { to: '/app/answer', label: '텍스트 면접', icon: text },
-            { to: '/app/interview/new', label: '화상 면접', icon: video },
-          ].map((m) => (
-            <Link key={m.to} to={m.to} className="group flex w-20 flex-col items-center gap-3 outline-none">
-              <img
-                src={m.icon}
-                alt=""
-                width={50}
-                height={50}
-                className="block h-[50px] w-[50px] transition-transform duration-200 ease-out group-hover:-translate-y-1 group-hover:scale-105 group-focus-visible:-translate-y-1 group-focus-visible:scale-105 group-active:scale-95 motion-reduce:transform-none motion-reduce:transition-none"
-                draggable={false}
-              />
-              <span className="text-[12.5px] leading-none font-medium whitespace-nowrap text-[#4e5968] transition-colors group-hover:text-paper group-focus-visible:text-paper">{m.label}</span>
-            </Link>
-          ))}
-          {/* 페이지가 생기면 위 목록으로 옮긴다 */}
-          {[
-            { label: '공고 관리', icon: jobs },
-            { label: '리워드 샵', icon: reward },
-          ].map(({ label, icon }) => (
-            <button key={label} type="button" onClick={() => soon(label)} className="group flex w-20 flex-col items-center gap-3 outline-none">
-              <img
-                src={icon}
-                alt=""
-                width={50}
-                height={50}
-                className="block h-[50px] w-[50px] transition-transform duration-200 ease-out group-hover:-translate-y-1 group-hover:scale-105 group-focus-visible:-translate-y-1 group-focus-visible:scale-105 group-active:scale-95 motion-reduce:transform-none motion-reduce:transition-none"
-                draggable={false}
-              />
-              <span className="text-[12.5px] leading-none font-medium whitespace-nowrap text-[#4e5968] transition-colors group-hover:text-paper group-focus-visible:text-paper">{label}</span>
-            </button>
-          ))}
-        </nav>
-
+      <main className="pb-16">
+        <ServiceHero />
+        <div className="mx-auto max-w-[1120px] px-5 sm:px-8 lg:px-12">
         {posts.length > 0 && (
-          <section aria-label="개발자 공고" className="mt-28 md:mt-32 md:[@media(max-height:860px)]:mt-24">
+          <section aria-label="개발자 공고" className="mt-10 md:mt-12">
             {/* 가운데 큰 제목: 작은 윗줄(파랑, 굵게) + 두 줄 크고 굵은 제목. 윗줄 ↔ 제목 간격을 제목 두 줄 사이 간격과 눈으로 같게 */}
             <div className="text-center">
               {/* 히어로 제목처럼 윗줄 → 제목 1줄 → 2줄이 차례로 올라온다. 이 구역은 스크롤해 보일 때 시작 */}
@@ -156,7 +77,8 @@ export default function ServiceHome() {
             </div>
           </section>
         )}
-      </motion.main>
+        </div>
+      </main>
       </Panel>
       {toast}
     </ThemeRoot>

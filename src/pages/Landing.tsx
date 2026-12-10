@@ -129,7 +129,7 @@ function Statement() {
           <br className="hidden xl:block" /> 실제 면접이 익숙해질 때까지
           <br className="hidden xl:block" /> <span className="text-toss">PrePair</span>와 함께 연습해요.
         </motion.h2>
-        <p className="mt-4.5 max-w-[560px] text-[15px] leading-[1.6] text-mute xl:mt-5.5 xl:text-[17px]">
+        <p className="mt-4.5 max-w-[560px] text-[16px] leading-[1.6] font-normal tracking-[-0.01em] text-soft xl:mt-5.5">
           오늘 다듬은 답 하나가
           <br />
           면접장에서 꺼낼 내 이야기가 돼요.
