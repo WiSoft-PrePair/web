@@ -6,7 +6,7 @@ import { fetchVideoQuota } from '../lib/videoApi'
 
 const MAX_MB = 10
 
-export default function InterviewPreparation({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export default function InterviewPreparation({ open, onOpenChange, inline = false }: { open: boolean; onOpenChange: (open: boolean) => void; inline?: boolean }) {
   const [portfolio, setPortfolio] = useState<File | null>(null)
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -65,7 +65,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
   }
 
   return (
-    <div ref={container} className="relative mt-5 flex flex-col lg:mt-auto">
+    <div ref={container} className={`relative flex flex-col ${inline ? 'mx-auto mt-5 w-full max-w-[320px] text-left' : 'mt-5 sm:mt-auto'}`}>
       <button
         ref={action}
         type="button"
@@ -74,7 +74,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
         onClick={onAction}
         // 패널이 열린 채 세트도 포트폴리오도 없거나, 오늘 남은 횟수가 없으면 넘어갈 수 없다
         disabled={open && ((!portfolio && setNo === null) || quota?.remaining === 0)}
-        className="order-last grid h-11 w-full place-items-center rounded-xl bg-toss px-3 text-[14px] font-semibold text-white transition-colors hover:bg-toss-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-toss disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-toss"
+        className={`order-last grid h-11 place-items-center rounded-xl bg-toss text-[14px] font-semibold text-white transition-colors hover:bg-toss-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-toss disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-toss ${inline && !open ? 'self-center px-6' : 'w-full px-3'}`}
       >
         {open ? '기기 확인' : '화상 면접 시작'}
       </button>
@@ -88,7 +88,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className="z-20 mb-2 origin-bottom rounded-2xl bg-card px-4 pt-3 pb-5 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)] lg:absolute lg:inset-x-0 lg:bottom-full lg:max-h-[calc(100svh-150px)] lg:overflow-y-auto"
+            className={`z-20 mb-2 origin-bottom rounded-2xl bg-card px-4 pt-3 pb-5 shadow-[0_16px_40px_-12px_rgba(16,24,40,0.35)] ${inline ? '' : 'sm:absolute sm:inset-x-0 sm:bottom-full sm:min-w-[260px] sm:max-h-[calc(100svh-150px)] sm:overflow-y-auto'}`}
           >
             <div className="mx-1 pt-2.5">
               <div className="flex items-center justify-between">
@@ -180,11 +180,11 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
               }}
             >
               <div className="min-w-0 flex-1 py-1">
-                <p className={`text-[13px] leading-[18px] font-normal text-soft ${portfolio ? 'truncate' : 'whitespace-nowrap'}`} title={portfolio?.name}>
+                <p className={`text-[13px] leading-[18px] font-normal text-soft ${portfolio ? 'truncate' : ''}`} title={portfolio?.name}>
                   {portfolio ? portfolio.name : (
                     <>
-                      포트폴리오 추가 <span className="text-[10px] text-mute">(PDF · {MAX_MB}MB 이하)</span>
-                      <span className="mt-1 block text-[10px] leading-3 whitespace-nowrap text-mute">올리면 위 질문 유형 대신 맞춤 질문을 받아요.</span>
+                      <span className="block">포트폴리오 추가</span>
+                      <span className="mt-0.5 block text-[10px] leading-4 whitespace-nowrap text-mute">(PDF · {MAX_MB}MB 이하)</span>
                     </>
                   )}
                 </p>
@@ -211,7 +211,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
                     event.stopPropagation()
                     input.current?.click()
                   }}
-                  aria-label={`포트폴리오 추가. 올리면 위 질문 유형 대신 맞춤 질문을 받아요. PDF ${MAX_MB}MB 이하`}
+                  aria-label={`포트폴리오 추가. 포트폴리오를 첨부하면, 선택한 유형 대신 포트폴리오 기반 질문으로 면접을 진행해요. PDF ${MAX_MB}MB 이하`}
                   title={`PDF · ${MAX_MB}MB 이하`}
                   className="grid h-10 w-10 shrink-0 translate-x-1.5 place-items-center rounded-md text-sub transition-colors duration-150 group-hover:text-toss active:text-toss-hover focus-visible:outline-2 focus-visible:outline-toss"
                 >
@@ -221,6 +221,7 @@ export default function InterviewPreparation({ open, onOpenChange }: { open: boo
                 </button>
               )}
             </div>
+            {!portfolio && <p className="mt-2 px-1 text-[10px] leading-4 break-keep text-mute">포트폴리오를 첨부하면, 선택한 유형 대신 포트폴리오 기반 질문으로 면접을 진행해요.</p>}
             {fileError && <p role="alert" className="mt-2 text-[12px] text-[#f04452]">{fileError}</p>}
           </motion.section>
         )}

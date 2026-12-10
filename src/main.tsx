@@ -37,6 +37,8 @@ const router = createBrowserRouter([
       { path: '/app/interview', element: <Navigate to="/app/interview/new" replace /> },
       { path: '/app/interview/new', lazy: page(() => import('./pages/InterviewStart')) },
       { path: '/app/interview/session', lazy: page(() => import('./pages/InterviewSetup')) },
+      // mock: 화상 면접 결과(리포트) 구성 확인용. 서버 API 없이 가짜 데이터
+      { path: '/app/interview/report', lazy: page(() => import('./pages/InterviewReport')) },
       { path: '/app/me', lazy: page(() => import('./pages/MyPage')) },
     ],
   },
