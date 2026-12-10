@@ -1,6 +1,6 @@
 import type { Tag } from '../data/questions'
 import { api, ApiError, stream } from './api'
-import { instantDate, type QuestionItem, type QuestionPreviewRaw, shortDate, TAG_CODE, type TagCode, tagName, toItem } from './questionMap'
+import { instantDate, type QuestionItem, type QuestionPreviewRaw, TAG_CODE, type TagCode, tagName, toItem } from './questionMap'
 
 /** interview-service 텍스트 면접 질문 API (응답 JSON은 snake_case). 모두 로그인 필요 (게이트웨이가 토큰을 읽어 X-User-Id를 붙인다) */
 const BASE = '/api/interviews/questions'
@@ -20,7 +20,10 @@ export async function fetchQuestions({ cursor, size = 20, tag, keyword }: { curs
 export type QuestionDetail = { id: string; tag: Tag; question: string; date: string }
 
 type DetailRaw = { id: string; tag: TagCode; question: string; assigned_date: string }
-const toDetail = (r: DetailRaw): QuestionDetail => ({ id: r.id, tag: tagName(r.tag), question: r.question, date: shortDate(r.assigned_date) })
+const toDetail = (r: DetailRaw): QuestionDetail => {
+  const [year, month, day] = r.assigned_date.split('-')
+  return { id: r.id, tag: tagName(r.tag), question: r.question, date: `${year}년 ${Number(month)}월 ${Number(day)}일` }
+}
 
 /** 질문 상세 */
 export const fetchQuestion = async (id: string) => toDetail(await api<DetailRaw>(`${BASE}/${id}`, { auth: true }))

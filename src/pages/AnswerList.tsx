@@ -1,7 +1,8 @@
 import { SidebarIcon } from '../components/SidebarIcon'
+import { InterviewEmptyState } from '../components/InterviewEmptyState'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useMatch, useNavigate, useOutletContext } from 'react-router'
+import { Link, useMatch, useNavigate, useOutlet, useOutletContext } from 'react-router'
 import { PeriLetter } from '../components/PeriLetter'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
 import { tossButton } from '../components/auth'
@@ -41,10 +42,10 @@ const todayIso = () => {
 
 /** 질문 생성 메뉴의 분류 설명 */
 const TAG_DESC: Record<Tag, string> = {
-  '기술 이해': '아는 개념을 내 말로 쉽게 설명해 봐요.',
-  '문제 해결': '주어진 상황을 어떻게 풀지 물어요.',
-  협업: '팀에서 함께 일하며 겪은 경험을 물어요.',
-  'AI 활용': 'AI를 활용하고 검증하는 방법을 물어요.',
+  '기술 이해': '기술 개념과 원리를 묻는 질문이에요.',
+  '문제 해결': '문제 상황과 해결 과정을 묻는 질문이에요.',
+  협업: '팀에서 소통하고 협업한 경험을 묻는 질문이에요.',
+  'AI 활용': 'AI 활용 경험과 검증 방법을 묻는 질문이에요.',
 }
 
 /** 받은 질문 창의 글자들이 차례로 올라오는 모양 */
@@ -261,13 +262,15 @@ export default function AnswerList() {
       loadMeta()
     },
     collapsed,
+
   }
+  const currentPage = useOutlet(outlet)
 
   return (
     // 넓은 화면은 사이드바를 화면 왼쪽 끝에 붙이려고 AppShell의 가운데 정렬 본문 대신 틀을 직접 짠다
-    <ThemeRoot className="min-h-svh text-soft [--side:var(--gutter)] lg:[--side:clamp(40px,6.25vw,120px)]">
+    <ThemeRoot className="min-h-svh text-soft [--side:var(--gutter)] sm:[--side:clamp(40px,6.25vw,120px)]">
       <AppHeader layout="inset" />
-      <Panel>
+      <Panel className="flex flex-col sm:block">
         <button
           type="button"
           onClick={toggleCollapsed}
@@ -275,7 +278,7 @@ export default function AnswerList() {
           title={collapsed ? '사이드바 펴기' : '사이드바 접기'}
           aria-expanded={!collapsed}
           aria-controls="answer-sidebar"
-          className={`fixed top-[76px] left-14 z-[6] hidden h-8 w-8 place-items-center rounded-lg text-mute transition-[translate,color] duration-300 hover:text-paper focus-visible:outline-2 focus-visible:outline-toss motion-reduce:transition-none lg:grid ${collapsed ? '' : 'translate-x-[196px]'}`}
+          className={`fixed top-[76px] left-14 z-[6] hidden h-8 w-8 place-items-center rounded-lg text-mute transition-[translate,color] duration-300 hover:text-paper focus-visible:outline-2 focus-visible:outline-toss motion-reduce:transition-none sm:grid ${collapsed ? '' : 'translate-x-[132px] lg:translate-x-[196px]'}`}
         >
           <SidebarIcon />
         </button>
@@ -283,10 +286,10 @@ export default function AnswerList() {
         <aside
           id="answer-sidebar"
           aria-label="받은 질문"
-          className={`mx-[var(--gutter)] mt-24 flex-col in-data-[theme=light]:mt-10 lg:fixed lg:top-[52px] lg:bottom-3 lg:left-3 lg:z-[5] lg:m-0 lg:flex lg:w-[288px] lg:rounded-[32px] lg:border-8 lg:border-r-0 lg:border-white lg:[background:radial-gradient(420px_360px_at_0%_0%,#eaf3ff,transparent_75%)_padding-box,radial-gradient(420px_420px_at_100%_45%,#f3efff,transparent_75%)_padding-box,radial-gradient(380px_360px_at_20%_100%,#fdf4f1,transparent_75%)_padding-box,#f8faff_padding-box] lg:px-3 lg:pt-4 lg:shadow-[0_10px_40px_-16px_rgba(79,76,254,0.18)] lg:transition-transform lg:duration-300 motion-reduce:transition-none ${activeId ? 'hidden' : 'flex'} ${collapsed ? 'lg:-translate-x-[calc(100%+12px)]' : ''}`}
+          className={`order-2 mx-[var(--gutter)] mt-24 flex-col in-data-[theme=light]:mt-10 sm:fixed sm:top-[52px] sm:bottom-3 sm:left-3 sm:z-[5] sm:m-0 sm:flex sm:w-[224px] lg:w-[288px] sm:rounded-[32px] sm:border-8 sm:border-r-0 sm:border-white sm:[background:radial-gradient(420px_360px_at_0%_0%,#eaf3ff,transparent_75%)_padding-box,radial-gradient(420px_420px_at_100%_45%,#f3efff,transparent_75%)_padding-box,radial-gradient(380px_360px_at_20%_100%,#fdf4f1,transparent_75%)_padding-box,#f8faff_padding-box] sm:px-3 sm:pt-4 sm:shadow-[0_10px_40px_-16px_rgba(79,76,254,0.18)] sm:transition-transform sm:duration-300 motion-reduce:transition-none ${activeId ? 'hidden' : 'flex'} ${collapsed ? 'sm:-translate-x-[calc(100%+12px)]' : ''}`}
         >
           <div className="px-2 pb-1">
-            <h1 className="flex items-center text-[17px] font-semibold tracking-tight text-paper lg:min-h-8">텍스트 면접</h1>
+            <h1 className="flex items-center text-[17px] font-semibold tracking-tight text-paper sm:min-h-8">텍스트 면접</h1>
           </div>
 
           {/* 검색: 돋보기 + 글자칸만, 아래 얇은 선 하나 (상자·바탕 없이) */}
@@ -319,7 +322,7 @@ export default function AnswerList() {
           </div>
 
           {/* 목록: 줄은 분류 · 날짜 / 질문 두 줄. 넓은 화면은 사이드바 안에서만 스크롤. '전체' 줄 위(밑줄)·아래(선택 카드 윗변) 간격을 10px로 같게 */}
-          <div ref={scrollRef} className="thin-scroll mt-1.5 -mr-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-2">
+          <div ref={scrollRef} className="thin-scroll mt-1.5 -mr-2 max-h-[45svh] min-h-0 flex-1 overflow-y-auto pr-2 pb-2 sm:max-h-none">
             <motion.ul key={version} initial={{ opacity: 0 }} animate={{ opacity: refreshing ? 0.4 : 1 }} transition={{ duration: 0.2 }}>
               {items.map((r) => {
                 const on = r.id === activeId
@@ -347,7 +350,7 @@ export default function AnswerList() {
                           <span className="font-medium text-toss">{r.tag}</span>
                           <span className="ml-auto text-[10.5px]">{today ? '오늘' : r.date}</span>
                         </span>
-                        <span className={`mt-1.5 line-clamp-2 break-all text-[12px] leading-[18px] transition-colors ${on ? 'font-semibold text-paper' : 'text-sub group-hover:text-paper'}`}>{r.question}</span>
+                        <span className={`mt-1.5 block truncate text-[12px] leading-[18px] transition-colors ${on ? 'font-semibold text-paper' : 'text-sub group-hover:text-paper'}`}>{r.question}</span>
                       </span>
                     </Link>
                   </li>
@@ -464,7 +467,7 @@ export default function AnswerList() {
                   </div>
                   {/* 고른 분류의 설명만 아래 한 줄로 (분류를 바꾸면 함께 바뀐다) */}
                   {left !== 0 && (
-                    <p aria-live="polite" className="mx-1 mt-3.5 text-[11.5px] leading-4 text-mute">
+                    <p aria-live="polite" className="mt-2 px-1 text-[10px] leading-4 font-normal break-keep text-mute">
                       {TAG_DESC[picked]}
                     </p>
                   )}
@@ -477,9 +480,19 @@ export default function AnswerList() {
 
         {/* ───── 오른쪽: 고른 질문 (좁은 화면은 질문을 골랐을 때만). 넓은 화면은 사이드바 폭만큼 왼쪽을 비운다 ───── */}
         <main
-          className={`min-w-0 px-[var(--gutter)] pt-24 pb-4 in-data-[theme=light]:pt-10 lg:pr-10 lg:transition-[padding] lg:duration-300 motion-reduce:transition-none ${activeId ? '' : 'hidden lg:block'} ${collapsed ? 'lg:pl-10' : 'lg:pl-[328px]'}`}
+          className={`order-1 min-w-0 px-4 pt-24 pb-4 in-data-[theme=light]:pt-10 sm:pr-5 lg:pr-8 sm:transition-[padding] sm:duration-300 motion-reduce:transition-none ${collapsed ? 'sm:pl-5 lg:pl-8' : 'sm:pl-[252px] lg:pl-[316px]'}`}
         >
-          <Outlet context={outlet} />
+          <AnimatePresence initial={false} mode="wait">
+            <motion.div
+              key={activeId ? 'question' : 'home'}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.14, ease: EASE }}
+            >
+              {currentPage}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </Panel>
 
@@ -553,19 +566,7 @@ export default function AnswerList() {
   )
 }
 
-/** 질문을 아직 안 고른 오른쪽 화면 (넓은 화면만 보인다) */
+/** 처음 방문과 기록 선택 전 상태를 함께 안내한다. */
 export function AnswerHome() {
-  // 제목 → 설명이 차례로 올라온다 (화상 면접 빈 화면과 같은 값. 동작 줄이기면 바로 보임)
-  const reduce = useReducedMotion()
-  const rise = (i: number) => ({
-    initial: reduce ? false : { opacity: 0, y: 10 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.5, delay: 0.1 + i * 0.12, ease: [0.22, 1, 0.36, 1] as const },
-  })
-  return (
-    <div className="mt-[36px] flex min-h-[60svh] flex-col items-center justify-center text-center">
-      <motion.p {...rise(0)} className="text-[18px] font-semibold tracking-tight text-paper">어떤 질문으로 연습해 볼까요?</motion.p>
-      <motion.p {...rise(1)} className="mt-1 text-[14px] text-mute">왼쪽에서 질문을 고르거나, 왼쪽 아래 새 질문 받기를 눌러 보세요.</motion.p>
-    </div>
-  )
+  return <InterviewEmptyState kind="text" />
 }
