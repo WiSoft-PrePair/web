@@ -46,12 +46,12 @@ export const assignQuestion = async (tag: Tag) => toDetail(await api<DetailRaw>(
 /** 형광펜: 답변 원문의 [start, end) 구간(UTF-16, string.slice와 같은 단위)에 평가 한 마디를 붙인다. 좋고 나쁨은 나누지 않고 content 안에서 함께 말한다. 구간은 겹치지 않고 0~4개 */
 export type Highlight = { start: number; end: number; content: string }
 /** 피드백 (서버 AnswerDetail.Feedback). guide = 다음 답변에서 무엇을 어떻게 하면 좋을지 1~2줄 */
-export type AnswerFeedback = { summary: string; highlights: Highlight[]; guide: string; followUps: string[] }
+export type AnswerFeedback = { summary: string; highlights: Highlight[]; guide: string; followUps: string[]; score?: number }
 /** 답변 한 건 (목록 · 제출 응답 모두 피드백 포함) */
 export type Answer = { id: string; answer: string; date: string; feedback?: AnswerFeedback }
 
 type HighlightRaw = { start: number; end: number; content: string }
-type AnswerDetailRaw = { id: string; answer: string; feedback: { summary: string; highlights?: HighlightRaw[] | null; guide: string; follow_ups?: string[] | null }; created_at: string }
+type AnswerDetailRaw = { id: string; answer: string; feedback: { summary: string; highlights?: HighlightRaw[] | null; guide: string; follow_ups?: string[] | null; score?: number | null }; created_at: string }
 const fromDetail = (r: AnswerDetailRaw): Answer => ({
   id: r.id,
   answer: r.answer,
@@ -61,6 +61,8 @@ const fromDetail = (r: AnswerDetailRaw): Answer => ({
     highlights: (r.feedback.highlights ?? []).map((h) => ({ start: h.start, end: h.end, content: h.content })),
     guide: r.feedback.guide,
     followUps: r.feedback.follow_ups ?? [],
+    // 점수 도입 전 피드백은 null이라 점수 없음으로 둔다
+    score: r.feedback.score ?? undefined,
   },
 })
 

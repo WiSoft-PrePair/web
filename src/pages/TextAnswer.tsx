@@ -9,6 +9,15 @@ import { type Answer, fetchAnswers, fetchQuestion, type Highlight, type Question
 import { type Parts, size, slice, useTyped } from '../lib/useTyped'
 import { useAnswerOutlet } from './AnswerList'
 
+const MOCK_FEEDBACK = {
+  score: 86,
+  answer: '팀 프로젝트에서 상품 목록 API의 응답 속도를 개선한 경험이 있습니다. 서비스에 등록된 상품이 늘어나면서 목록 화면이 늦게 표시됐고, 필터를 적용하면 응답 시간이 더 길어졌습니다. 저는 백엔드 조회 로직과 성능 검증을 맡아 먼저 모니터링 지표와 쿼리 로그를 확인했습니다.\n\n로그를 분석한 결과, 상품 목록을 조회한 뒤 각 상품의 판매자와 카테고리 정보를 개별적으로 불러오는 N+1 문제가 있었습니다. 상품 20개를 표시하는 요청 하나에서 수십 번의 쿼리가 실행되고 있었습니다. 팀원과 조회에 필요한 필드를 정리한 뒤, 필요한 데이터를 한 번에 가져오도록 조회 전용 쿼리를 작성했습니다. 페이지네이션 결과가 달라지지 않는지도 기존 조회 결과와 비교했습니다.\n\n추가로 실행 계획을 확인해 필터 조건에서 전체 테이블을 읽는 구간을 발견했습니다. 실제 검색 조건의 사용 빈도와 정렬 방식을 살펴보고 카테고리와 등록일을 기준으로 복합 인덱스를 추가했습니다. 인덱스를 무작정 늘리지 않기 위해 상품 등록과 수정 요청의 처리 시간도 함께 측정했습니다.\n\n검증은 상품 데이터 10만 건, 동시 사용자 100명이라는 동일한 조건에서 진행했습니다. 평균 응답 시간은 820ms에서 210ms로 줄었고, 상위 지연 구간과 데이터베이스 CPU 사용량도 함께 낮아졌습니다. 캐시가 없는 첫 요청과 반복 요청을 나눠 측정해 특정 조건에서만 좋아지는 것은 아닌지 확인했습니다.\n\n배포 후에는 응답 시간과 오류율을 대시보드로 관찰하고, 문제가 생기면 이전 조회 방식으로 되돌릴 수 있도록 준비했습니다. 이 경험을 통해 성능 문제는 추측으로 해결하기보다 병목을 측정하고, 같은 조건에서 개선 효과와 부작용을 함께 검증하는 것이 중요하다는 점을 배웠습니다.',
+  summary: '원인 분석부터 개선 결과까지 흐름이 명확하고, 응답 시간의 변화를 수치로 설명한 점이 좋아요. 테스트 조건과 기술 선택의 이유도 구체적이에요. 본인이 내린 핵심 판단을 조금 더 강조하면 문제 해결 역량이 더욱 잘 드러날 거예요.',
+  marks: [],
+  guide: '- 개선 전후를 비교한 테스트 조건을 구체적으로 설명해 보세요.\n예) 동일한 데이터 10만 건과 동시 사용자 100명 조건에서 응답 시간을 비교했습니다.\n- 기술 선택의 이유와 본인의 역할을 덧붙여 보세요.\n예) 조회 조건의 사용 빈도를 분석해 인덱스 순서를 정했고, 팀원과 실행 계획을 함께 검토했습니다.',
+  followUps: ['복합 인덱스의 컬럼 순서는 어떤 기준으로 결정했나요?', '평균 응답 시간 외에 어떤 지표로 개선 효과를 검증했나요?'],
+}
+
 const EASE = [0.22, 1, 0.36, 1] as const
 
 /** 질문과 최신 답변 피드백을 넓은 리포트 형태로 보여 준다. */
@@ -23,7 +32,7 @@ export default function TextAnswer() {
   const [loading, setLoading] = useState(false)
   const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (mockState === 'empty' || mockState === 'error') return
+    if (id === 'mock') return
     let alive = true // 빠르게 다른 질문으로 옮기면 늦게 온 이전 질문 응답은 버린다
     setLoading(true)
     setSlow(false)
@@ -44,13 +53,26 @@ export default function TextAnswer() {
       alive = false
       window.clearTimeout(late)
     }
-  }, [id, mockState])
+  }, [id])
   if (mockState === 'empty' || mockState === 'error') {
     const record: QuestionDetail = { id: 'mock', question: '서비스 응답 속도를 개선한 경험을 설명해 주세요.', tag: '문제 해결', date: '2026년 12월 14일' }
     return mockState === 'empty'
       ? <AnswerDoc record={record} initial={[]} preview />
       : <AnswerLoadError />
   }
+  if (id === 'mock') return (
+    <div>
+      <header className="px-1 pt-4 pb-5">
+        <h1 className="text-[16px] leading-[1.55] font-semibold text-paper sm:text-[18px]">서비스 응답 속도를 개선한 경험을 설명해 주세요.</h1>
+        <div className="mt-3 flex items-center gap-3 text-[12px] leading-5 text-mute">
+          <span className="rounded-[7px] border border-[#edf0f5] bg-[linear-gradient(115deg,#edf5ff_0%,#f2efff_100%)] px-2 py-0.5 text-[11px] font-medium text-[#3182f6]">문제 해결</span>
+          <span>2026년 12월 14일</span>
+          <span>Mock</span>
+        </div>
+      </header>
+      <MarkedFeedback {...MOCK_FEEDBACK} />
+    </div>
+  )
   if (data === null) return <Navigate to="/app/answer" replace />
   // 빠른 최초 응답은 뼈대를 끼우지 않는다. 0.3초 이상 걸릴 때만 표시한다.
   if (!data) return slow ? <AnswerSkeleton /> : <div aria-busy="true" aria-label="질문을 불러오는 중" className="min-h-[60svh]" />
@@ -375,7 +397,7 @@ const isEmpty = (v: string) => !v.trim() || /^(없음|없습니다|해당 없음
 function Feedback({ attempt, sweep = false }: { attempt: Answer; sweep?: boolean }) {
   const d = attempt.feedback
   if (!d) return <p className="shimmer-text text-[14px] font-medium">불러오는 중입니다.</p>
-  return <MarkedFeedback answer={attempt.answer} summary={d.summary} marks={validMarks(attempt.answer, d.highlights)} guide={d.guide} followUps={d.followUps} sweep={sweep} />
+  return <MarkedFeedback answer={attempt.answer} summary={d.summary} marks={validMarks(attempt.answer, d.highlights)} guide={d.guide} followUps={d.followUps} score={d.score} sweep={sweep} />
 }
 
 type Caret = 'summary' | 'guide' | 'followUps' | null
@@ -421,32 +443,37 @@ function Caret() {
 }
 
 /** 총평과 답변의 핵심 내용을 넓은 화면에서 함께 읽는다. */
-function MarkedFeedback({ answer, summary, marks, guide, followUps, sweep = false, live }: { answer: string; summary: string; marks: Highlight[]; guide: string; followUps: string[]; sweep?: boolean; live?: LiveView }) {
+function MarkedFeedback({ answer, summary, marks, guide, followUps, sweep = false, live, score }: { score?: number; answer: string; summary: string; marks: Highlight[]; guide: string; followUps: string[]; sweep?: boolean; live?: LiveView }) {
+  const reduceMotion = useReducedMotion()
   const hasGuide = !isEmpty(guide)
   return (
-    <div className="@container space-y-4 text-[12px] leading-6 text-[#191f28]">
+    <div className="@container space-y-4 text-[13px] leading-6 text-[#191f28]">
       <section aria-label="종합 평가">
-        <div className="grid items-stretch gap-3 @min-[540px]:grid-cols-[144px_minmax(0,1fr)]">
-          <section aria-label="면접 점수 미제공" className={`${CARD_BOX} flex min-h-[116px] items-center justify-center p-4`}>
-            <div className="relative size-[88px]">
-              <svg viewBox="0 0 100 100" className="size-full" fill="none" aria-hidden><circle cx="50" cy="50" r="36" stroke="#e4ebf5" strokeWidth="15" /></svg>
-              <span className="absolute inset-0 grid place-items-center text-[15px] font-bold text-mute" aria-label="점수 없음">—</span>
+        <div className="grid items-stretch gap-4 sm:grid-cols-[156px_minmax(0,1fr)]">
+          <section aria-label={score === undefined ? '면접 점수 미제공' : `면접 점수 100점 만점에 ${score}점`} className={`${CARD_BOX} soft-gloss-card relative flex items-center justify-center p-5 sm:p-0`}>
+            <div role={score === undefined ? undefined : 'meter'} aria-label={score === undefined ? '점수 없음' : '면접 점수'} aria-valuemin={score === undefined ? undefined : 0} aria-valuemax={score === undefined ? undefined : 100} aria-valuenow={score} className="w-32 max-w-full sm:absolute sm:inset-4 sm:w-auto">
+              <svg viewBox="0 0 144 144" className="block w-full sm:h-full" aria-hidden>
+                <circle cx="72" cy="72" r="48" fill="none" stroke="#dce6f5" strokeWidth="24" />
+                {score !== undefined && <motion.circle cx="72" cy="72" r="48" transform="rotate(-90 72 72)" fill="none" stroke="#7da8e5" strokeWidth="24" strokeLinecap="round" strokeDasharray={Math.PI * 96} initial={reduceMotion ? false : { strokeDashoffset: Math.PI * 96 }} animate={{ strokeDashoffset: Math.PI * 96 * (1 - score / 100) }} transition={{ duration: reduceMotion ? 0 : 1.2, ease: [0.22, 1, 0.36, 1] }} />}
+                <text x="72" y="72" textAnchor="middle" dominantBaseline="central" className="fill-[#191f28] text-[15px] font-bold tabular-nums">{score ?? '—'}</text>
+              </svg>
             </div>
           </section>
-          <section className={`${CARD_BOX} min-w-0 p-5`}>
-            <h3 className="flex items-center gap-2 text-[15px] leading-6 font-semibold text-paper">
+          <section className={`${CARD_BOX} soft-gloss-card min-w-0 p-6 sm:p-7`}>
+            <h3 className="flex items-center gap-2.5 text-[15px] font-semibold text-paper">
               <svg viewBox="0 0 24 24" fill="none" className="size-6 shrink-0 text-[#7da8e8]" aria-hidden>
                 <path d="m10 2 2.3 5.7L18 10l-5.7 2.3L10 18l-2.3-5.7L2 10l5.7-2.3L10 2Z" fill="currentColor" />
                 <path d="m19 14 1.4 3.6L24 19l-3.6 1.4L19 24l-1.4-3.6L14 19l3.6-1.4L19 14Z" fill="currentColor" opacity="0.6" />
               </svg>
               총평
             </h3>
-            <div className="mt-2">{summary ? <p>{summary}{live?.caret === 'summary' && <Caret />}</p> : <Thinking />}</div>
+            <div className="mt-4">{summary ? <p className="text-[13px] leading-7 font-normal break-keep text-[#191f28]">{summary}{live?.caret === 'summary' && <Caret />}</p> : <Thinking />}</div>
           </section>
         </div>
       </section>
 
-      <section aria-label="답변 피드백">
+      <section aria-labelledby="answer-feedback-title" className="pt-6">
+        <h2 id="answer-feedback-title" className="mb-4 px-1 text-[18px] leading-7 font-bold tracking-[-0.02em] text-paper">답변 평가</h2>
         <div className={`${CARD_BOX} grid min-w-0 @min-[800px]:grid-cols-[1.1fr_1fr]`}>
           <section data-mark-box className="min-w-0 p-5 @min-[800px]:border-r @min-[800px]:border-[#edf0f4]">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -456,7 +483,7 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, sweep = fals
               </h3>
               {marks.length > 0 && <span className="flex items-center gap-1.5 text-[11px] text-mute"><span aria-hidden className="h-2.5 w-4" style={marker(MARK.alpha)} />{MARK.label}</span>}
             </div>
-            <p className="mt-3 whitespace-pre-wrap"><Marked text={answer} marks={marks} sweep={sweep} /></p>
+            <p className="mt-3 leading-7 whitespace-pre-wrap"><Marked text={answer} marks={marks} sweep={sweep} /></p>
           </section>
           <div className="min-w-0 border-t border-[#edf0f4] @min-[800px]:border-t-0">
             {hasGuide && <section className="p-5">
