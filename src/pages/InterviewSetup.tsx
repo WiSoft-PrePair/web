@@ -5,7 +5,8 @@ import { ThemeRoot } from '../components/AppShell'
 import { BottomSheet } from '../components/BottomSheet'
 import { findSet } from '../data/interviewSets'
 import { ApiError } from '../lib/api'
-import { startVideoInterview, type VideoQuestion } from '../lib/videoApi'
+import { startAnswerRecording, type AnswerFiles, type AnswerRecording } from '../lib/answerRecorder'
+import { closeVideoInterview, issueUploadUrls, startVideoInterview, submitVideoAnswer, uploadFile, type VideoQuestion } from '../lib/videoApi'
 
 type Status = 'loading' | 'ok' | 'denied' | 'none' | 'unsupported'
 
@@ -18,6 +19,17 @@ function statusOf(e: unknown): Status {
   return 'none'
 }
 
+/**
+ * 카메라 요청 조건: 기기마다 다른 기본값 대신 16:9 · 1280×720으로 (나중에 녹화·다시 보기 화질을 맞추기 위해).
+ * ideal만 주면 맥북 카메라가 640×480(4:3)으로 열려서 min을 함께 건다. 720p를 못 내는 카메라는 openCam이 조건 없이 다시 연다
+ */
+const VIDEO: MediaTrackConstraints = { width: { min: 1280, ideal: 1280 }, height: { min: 720, ideal: 720 }, aspectRatio: { ideal: 16 / 9 } }
+/** 720p 조건으로 열고, 카메라가 못 맞추면(OverconstrainedError) 조건 없이 다시 연다 */
+const openCam = (extra: MediaTrackConstraints = {}) =>
+  navigator.mediaDevices
+    .getUserMedia({ video: { ...VIDEO, ...extra } })
+    .catch((e: unknown) => (e instanceof DOMException && e.name === 'OverconstrainedError' ? navigator.mediaDevices.getUserMedia({ video: extra }) : Promise.reject(e)))
+
 /** 작은 소리 막대 칸 수 */
 const BARS = 5
 
@@ -28,7 +40,8 @@ const BARS = 5
  * 면접 시작을 누르면 전체 화면으로 바꾼다(브라우저가 막으면 그냥 진행). 끝나거나 나가면 전체 화면을 푼다.
  * 마이크에서 소리가 잡혀야 시작할 수 있다. 카메라는 없어도 진행 가능하다.
  * 면접 시작을 누르면 서버에서 질문 5개(+ 미리 만든 음성)를 받고, 질문마다 음성을 재생한다.
- * TODO: 답변 녹음·음성 인식, 답변 제출·종료 API (session_id는 그때 쓴다)
+ * 답변하기를 누르면 음성·영상을 녹화하고, 다음 질문을 누르면 두 파일을 S3에 올린 뒤 답변을 제출한다.
+ * 마지막 질문이나 종료하기는 면접 종료 API를 부르고, 답변이 있으면 리포트 화면으로 간다.
  */
 
 export default function InterviewRoom() {
@@ -36,7 +49,7 @@ export default function InterviewRoom() {
   const [params] = useSearchParams()
   // TODO: ?mode=portfolio(포트폴리오 맞춤 질문)는 서버가 없어 1세트로 대신한다
   const { setNo } = findSet(params.get('set'))
-  // 면접 시작 API로 받은 질문(seq 순) · 세션 id (답변 제출 API에서 쓸 예정)
+  // 면접 시작 API로 받은 질문(seq 순) · 세션 id (답변 제출·종료 API에서 쓴다)
   const [items, setItems] = useState<VideoQuestion[]>([])
   const sessionId = useRef<string | null>(null)
   const [starting, setStarting] = useState(false)
@@ -69,6 +82,17 @@ export default function InterviewRoom() {
   const [speaking, setSpeaking] = useState(false)
   // 답변하기를 누른 시각 (null = 아직 답변 전). 답변 중일 때만 다음 질문으로 넘어갈 수 있다
   const [answerStart, setAnswerStart] = useState<number | null>(null)
+  // 답변 녹화 · 저장(업로드+제출) 상태. 저장에 실패하면 녹화 파일을 들고 있다가 다시 시도할 때 그대로 올린다
+  const recording = useRef<AnswerRecording | null>(null)
+  const pendingFiles = useRef<AnswerFiles | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [submitted, setSubmitted] = useState(0)
+  // 진행 중인 저장 작업. 저장 중에 종료하기를 누르면 이 작업이 끝난 뒤 종료해, 방금 답한 답변이 빠지지 않게 한다
+  const saveTask = useRef<Promise<void> | null>(null)
+  const submittedCount = useRef(0)
+  const finishing = useRef(false)
+  const [leaving, setLeaving] = useState(false)
 
   const live = useRef<{ cam: MediaStream | null; mic: MediaStream | null }>({ cam: null, mic: null })
   const deviceRequest = useRef({ cam: 0, mic: 0 })
@@ -100,12 +124,13 @@ export default function InterviewRoom() {
         return
       }
       try {
-        const both = await md.getUserMedia({ video: true, audio: true })
+        // 영상·소리를 한 번에 요청하면 권한 창이 한 번만 뜬다. 실패하면(조건 불일치 포함) 아래에서 하나씩 다시
+        const both = await md.getUserMedia({ video: VIDEO, audio: true })
         keep('cam', new MediaStream(both.getVideoTracks()), 'ok')
         keep('mic', new MediaStream(both.getAudioTracks()), 'ok')
       } catch {
         if (controller.signal.aborted) return
-        const [v, a] = await Promise.allSettled([md.getUserMedia({ video: true }), md.getUserMedia({ audio: true })])
+        const [v, a] = await Promise.allSettled([openCam(), md.getUserMedia({ audio: true })])
         keep('cam', v.status === 'fulfilled' ? v.value : null, v.status === 'fulfilled' ? 'ok' : statusOf(v.reason))
         keep('mic', a.status === 'fulfilled' ? a.value : null, a.status === 'fulfilled' ? 'ok' : statusOf(a.reason))
       }
@@ -173,9 +198,8 @@ export default function InterviewRoom() {
 
   const switchDevice = useCallback(async (kind: 'cam' | 'mic', deviceId: string) => {
     const requested = ++deviceRequest.current[kind]
-    const constraints = kind === 'cam' ? { video: { deviceId: { exact: deviceId } } } : { audio: { deviceId: { exact: deviceId } } }
     try {
-      const s = await navigator.mediaDevices.getUserMedia(constraints)
+      const s = kind === 'cam' ? await openCam({ deviceId: { exact: deviceId } }) : await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } })
       if (requested !== deviceRequest.current[kind]) return stop(s)
       stop(live.current[kind])
       live.current[kind] = s
@@ -262,22 +286,78 @@ export default function InterviewRoom() {
   const exitFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   }
+  // 면접을 끝낸다: 진행 중인 녹화는 버리고, 시작한 면접이면 종료 API를 부른다. 답변이 있으면 리포트 화면으로
+  const finish = async () => {
+    if (finishing.current) return
+    finishing.current = true
+    setLeaving(true)
+    // 저장 중이면 끝날 때까지 기다린다. 실패해도 그대로 종료하고, 그 답변은 리포트에서 빠진다
+    await saveTask.current?.catch(() => {})
+    recording.current?.cancel()
+    recording.current = null
+    stop(cam)
+    stop(mic)
+    exitFullscreen()
+    if (sessionId.current) await closeVideoInterview(sessionId.current).catch(() => {})
+    if (submittedCount.current > 0) return navigate('/app/interview/report', { replace: true, state: { closed: true } })
+    navigate('/app/interview/new', { replace: true })
+  }
   const leave = () => {
+    if (started) return void finish()
     exitFullscreen()
     navigate('/app/interview/new')
   }
-  const last = index === questions.length - 1
-  const next = () => {
-    if (!started) return
-    // 면접이 끝나면 카메라·마이크를 끄고 화상 면접 홈으로 돌아간다.
-    if (last) {
-      stop(cam)
-      stop(mic)
-      exitFullscreen()
-      return navigate('/app/interview/new', { replace: true })
+  // 답변하기: 질문 음성이 끝난 뒤 녹화를 시작한다
+  const answer = () => {
+    if (!live.current.mic) return setSaveError('마이크가 꺼져 있어 답변을 녹화할 수 없어요.')
+    try {
+      recording.current = startAnswerRecording(live.current.mic, live.current.cam)
+      setSaveError('')
+      setAnswerStart(seconds)
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : '답변을 녹화하지 못했어요.')
     }
-    setIndex(index + 1)
-    setAnswerStart(null)
+  }
+  const last = index === questions.length - 1
+  // 다음 질문(마지막은 면접 마치기): 녹화를 멈추고 두 파일을 올린 뒤 제출한다. 실패하면 이 질문에 머물러 다시 시도할 수 있다
+  const next = async () => {
+    if (!started || saving || finishing.current || !sessionId.current) return
+    const task = save(sessionId.current)
+    saveTask.current = task
+    await task
+    saveTask.current = null
+  }
+  const save = async (id: string) => {
+    setSaving(true)
+    setSaveError('')
+    try {
+      if (!pendingFiles.current) {
+        // 녹화가 없으면(녹화 오류 등) 이 질문을 처음부터 다시 답하게 한다
+        if (!recording.current) {
+          setAnswerStart(null)
+          return setSaveError('녹화된 답변이 없어요. 답변하기를 눌러 다시 말해 주세요.')
+        }
+        pendingFiles.current = await recording.current.stop()
+        recording.current = null
+      }
+      const files = pendingFiles.current
+      const seq = items[index].seq
+      const urls = await issueUploadUrls(id, seq, files.audio.type, files.video.type)
+      await Promise.all([uploadFile(urls.audioUrl, files.audio.blob, files.audio.type), uploadFile(urls.videoUrl, files.video.blob, files.video.type)])
+      await submitVideoAnswer(id, seq)
+      pendingFiles.current = null
+      submittedCount.current += 1
+      setSubmitted(submittedCount.current)
+      // 종료하기를 눌러 기다리는 중이면 다음 질문으로 넘기지 않는다 (종료는 finish가 이어서 한다)
+      if (finishing.current) return
+      if (last) return void finish()
+      setIndex(index + 1)
+      setAnswerStart(null)
+    } catch (e) {
+      setSaveError(e instanceof ApiError ? e.message : '답변을 저장하지 못했어요. 다시 시도해 주세요.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   // 질문마다 미리 만든 음성을 재생한다. 끝나거나 재생하지 못하면 바로 답변할 수 있게
@@ -301,6 +381,11 @@ export default function InterviewRoom() {
   }, [audioUrl])
   const answering = answerStart !== null
   const answerSec = answering ? seconds - answerStart : 0
+  const closing = answering && answerSec >= ANSWER_WARN_SEC
+  // 답변 시간 제한: 다 되면 다음 질문을 누른 것처럼 저장한다. 저장에 실패했으면 다시 시도는 사용자가 누른다
+  useEffect(() => {
+    if (answering && answerSec >= ANSWER_LIMIT_SEC && !saving && !saveError) void next()
+  })
 
   // 스페이스 키로도 다음 질문으로 (답변 중일 때만. 버튼에 포커스가 있으면 버튼 자체 동작에 맡긴다)
   useEffect(() => {
@@ -308,7 +393,7 @@ export default function InterviewRoom() {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat || (e.target as HTMLElement).closest('button, input, textarea, select')) return
       e.preventDefault()
-      next()
+      void next()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -332,8 +417,8 @@ export default function InterviewRoom() {
 
   return (
     <ThemeRoot className="relative flex h-svh flex-col overflow-hidden bg-[radial-gradient(ellipse_60%_55%_at_50%_48%,#dceaff,#f3f8ff_62%,#fbfdff)] text-soft">
-      {/* 오른쪽 위: 내 카메라 (작게) */}
-      <div className="absolute top-6 right-6 z-10 aspect-[4/3] w-[clamp(140px,18vw,260px)] overflow-hidden rounded-2xl bg-toss/[0.06] shadow-card max-md:top-4 max-md:right-4 max-md:w-28">
+      {/* 오른쪽 위: 내 카메라. 16:9 (녹화와 같은 비율), 너비는 화면의 22% (160~400px), 높이는 화면의 30%를 넘지 않게 */}
+      <div className="absolute top-6 right-6 z-10 aspect-video w-[min(clamp(160px,22vw,400px),53.3vh)] overflow-hidden rounded-2xl bg-toss/[0.06] shadow-card max-md:top-4 max-md:right-4 max-md:w-40">
         <video ref={video} autoPlay playsInline muted className={`h-full w-full -scale-x-100 object-cover ${cam && camOn ? '' : 'hidden'}`} />
         {!(cam && camOn) && (
           <div className="grid h-full place-items-center px-3 text-center text-[12px] text-mute">
@@ -388,7 +473,7 @@ export default function InterviewRoom() {
             </motion.button>
           </div>
           {/* 질문을 읽는 동안은 비워 두고, 답변 차례에만 안내한다. 자리(min-h)는 남겨 문구가 나타날 때 원이 들썩이지 않게 */}
-          {started && <p aria-live="polite" className="mt-6 min-h-6 text-center text-[15px] text-mute">{speaking ? '' : answering ? '편하게 말해 주세요. 다 말했으면 다음 질문을 눌러 주세요.' : '답변하기를 누르고 말해 주세요.'}</p>}
+          {started && <p aria-live="polite" className="mt-6 min-h-6 translate-y-2 text-center text-[14px] text-mute">{saveError ? saveError : speaking ? '' : answering ? '3분 안에 편하게 답하고, 다 말했으면 다음 질문을 눌러 주세요.' : '답변하기를 누르고 말해 주세요.'}</p>}
         </div>
       </main>
 
@@ -447,12 +532,12 @@ export default function InterviewRoom() {
                 <span role="status" className="flex h-10 items-center gap-2 rounded-full bg-[#191F28] pr-4 pl-3.5 text-[13px] font-semibold text-white">
                   <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-[#f04452] motion-reduce:animate-none" />
                   답변 중
-                  <span className="font-medium text-white/60 tabular-nums">{Math.floor(answerSec / 60)}:{String(answerSec % 60).padStart(2, '0')}</span>
+                  <span className={`font-medium tabular-nums ${closing ? 'text-[#ff9b9b]' : 'text-white/60'}`}>{Math.floor(answerSec / 60)}:{String(answerSec % 60).padStart(2, '0')}</span>
                 </span>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setAnswerStart(seconds)}
+                  onClick={answer}
                   disabled={speaking}
                   className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#191F28] pr-4 pl-3.5 text-[13px] font-semibold whitespace-nowrap text-white transition-[background-color,scale] enabled:hover:bg-[#333D4B] enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-25"
                 >
@@ -478,12 +563,12 @@ export default function InterviewRoom() {
               // 다음 질문: 답변 중일 때만 켜진다 (Space로도). 마지막 질문은 면접 마치기
               <button
                 type="button"
-                onClick={next}
-                disabled={!answering}
+                onClick={() => void next()}
+                disabled={!answering || saving}
                 aria-keyshortcuts="Space"
                 className="group -mr-2 flex h-11 items-center gap-1 rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-sub transition-colors enabled:hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {last ? '면접 마치기' : '다음 질문'}
+                {saving ? '저장하는 중…' : saveError && answering ? '다시 시도' : last ? '면접 마치기' : '다음 질문'}
                 <svg viewBox="0 0 24 24" className="size-3.5 transition-transform duration-200 group-enabled:group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M5 12h14m-5-6 6 6-6 6" />
                 </svg>
@@ -511,12 +596,12 @@ export default function InterviewRoom() {
       <BottomSheet open={confirmingLeave} title={started ? '면접을 끝낼까요?' : '면접을 그만둘까요?'} compact hideClose onClose={() => setConfirmingLeave(false)}>
         {started ? (
           // 남은 질문 수 + 나가면 생기는 일 세 가지 (기록 · 횟수 · 이어 하기). index = 답변 완료한 질문 수
-          // TODO: 화상 면접 저장·횟수 기능은 아직 서버에 없다. 붙일 때 이 안내와 실제 동작을 맞춘다 (답 0개면 기록 없음, 횟수는 시작 때 차감)
+          // 서버 동작과 같다: 답 0개면 리포트 없음, 횟수는 시작 때 차감, 종료한 면접에는 답변을 더 낼 수 없다
           <>
             <p className="text-[14px] text-sub">{questions.length - index > 1 ? `질문이 ${questions.length - index}개 남았어요.` : '마지막 질문만 남았어요.'}</p>
             <ul className="mt-3 flex flex-col gap-1.5 text-[13px] text-mute">
               {[
-                index > 0 ? `지금까지 답한 ${index}개는 기록에 남아요.` : '아직 답한 질문이 없어 기록은 남지 않아요.',
+                submitted > 0 ? `지금까지 답한 ${submitted}개로 리포트를 만들어요.` : '아직 답한 질문이 없어 기록은 남지 않아요.',
                 '사용한 면접 횟수는 돌아오지 않아요.',
                 '이 면접은 이어서 할 수 없어요.',
               ].map((text) => (
@@ -536,9 +621,10 @@ export default function InterviewRoom() {
           <button
             type="button"
             onClick={leave}
+            disabled={leaving}
             className="h-11 rounded-xl bg-tint/[0.05] text-[15px] font-semibold text-sub outline-none transition-[background-color,scale] hover:bg-tint/[0.08] focus-visible:ring-2 focus-visible:ring-toss/40 active:scale-[0.98]"
           >
-            {started ? '종료하기' : '나가기'}
+            {leaving ? (saving ? '저장하는 중…' : '종료하는 중…') : started ? '종료하기' : '나가기'}
           </button>
           <button
             type="button"
@@ -554,6 +640,9 @@ export default function InterviewRoom() {
   )
 }
 
+// 답변 한 개의 최대 길이와, 마무리 안내를 시작하는 시점(초). 실측 답변은 1분 안팎이고, 3분이면 영상이 약 23MB다
+const ANSWER_LIMIT_SEC = 180
+const ANSWER_WARN_SEC = 150
 const TOOLBAR_BUTTON = 'flex h-full shrink-0 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-toss sm:flex-row sm:gap-2 sm:text-[13px]'
 const CAM_ICON = 'M3 7.5A1.5 1.5 0 0 1 4.5 6h9A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 16.5v-9Z M15 10.5l6-3.5v10l-6-3.5'
 const MIC_ICON = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z M19 11a7 7 0 0 1-14 0M12 18v3'
