@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useSpeechInput } from '../components/useSpeechInput'
 import { ApiError } from '../lib/api'
 import { answerAttemptsReducer, createAnswerAttempts, PENDING_ATTEMPT } from '../lib/answerAttempts'
@@ -14,22 +14,28 @@ const EASE = [0.22, 1, 0.36, 1] as const
 /** 질문과 최신 답변 피드백을 넓은 리포트 형태로 보여 준다. */
 export default function TextAnswer() {
   const { id = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  const mockState = import.meta.env.DEV && id === 'mock' ? searchParams.get('state') : null
   // 마지막으로 불러온 질문. undefined = 아직 없음(처음), null = 없거나 실패 → 목록으로
   // 다른 질문으로 옮기는 동안에도 비우지 않고 그대로 둔다 (빈 화면 · 뼈대 깜빡임 없이 이어지게)
-  const [data, setData] = useState<{ record: QuestionDetail; answers: Answer[] } | null>()
+  const [data, setData] = useState<{ record: QuestionDetail; answers: Answer[]; answersError: boolean } | null>()
   // 지금 주소의 질문을 받는 중인지 (받는 동안 이전 화면을 살짝 흐리게), 0.3초가 넘었는지 (넘으면 뼈대)
   const [loading, setLoading] = useState(false)
   const [slow, setSlow] = useState(false)
   useEffect(() => {
+    if (mockState === 'empty' || mockState === 'error') return
     let alive = true // 빠르게 다른 질문으로 옮기면 늦게 온 이전 질문 응답은 버린다
     setLoading(true)
     setSlow(false)
     const late = window.setTimeout(() => alive && setSlow(true), 300)
-    // 질문과 답변 목록을 동시에 받는다 (차례로 받으면 기다림이 한 단계 더 늘어난다). 답변 목록이 실패하면 빈 목록으로
-    Promise.all([fetchQuestion(id), fetchAnswers(id).catch(() => [])]).then(
-      ([record, answers]) => {
+    // 답변 조회 실패는 빈 기록과 구분한다. 실패한 동안 새 답변 작성 화면을 열지 않는다.
+    Promise.all([fetchQuestion(id), fetchAnswers(id).then(
+      answers => ({ answers, answersError: false }),
+      () => ({ answers: [] as Answer[], answersError: true }),
+    )]).then(
+      ([record, result]) => {
         if (!alive) return
-        setData({ record, answers })
+        setData({ record, ...result })
         setLoading(false)
       },
       () => alive && setData(null),
@@ -38,7 +44,13 @@ export default function TextAnswer() {
       alive = false
       window.clearTimeout(late)
     }
-  }, [id])
+  }, [id, mockState])
+  if (mockState === 'empty' || mockState === 'error') {
+    const record: QuestionDetail = { id: 'mock', question: '서비스 응답 속도를 개선한 경험을 설명해 주세요.', tag: '문제 해결', date: '2026년 12월 14일' }
+    return mockState === 'empty'
+      ? <AnswerDoc record={record} initial={[]} preview />
+      : <AnswerLoadError />
+  }
   if (data === null) return <Navigate to="/app/answer" replace />
   // 빠른 최초 응답은 뼈대를 끼우지 않는다. 0.3초 이상 걸릴 때만 표시한다.
   if (!data) return slow ? <AnswerSkeleton /> : <div aria-busy="true" aria-label="질문을 불러오는 중" className="min-h-[60svh]" />
@@ -53,8 +65,32 @@ export default function TextAnswer() {
       transition={{ duration: 0.25, ease: EASE }}
       className={loading ? 'pointer-events-none' : undefined}
     >
-      <AnswerDoc record={data.record} initial={data.answers} />
+      {data.answersError ? (
+        <AnswerLoadError />
+      ) : <AnswerDoc record={data.record} initial={data.answers} />}
     </motion.div>
+  )
+}
+
+function AnswerLoadError() {
+  return (
+    <div role="alert" className="flex min-h-[32svh] flex-col items-center justify-center px-4 py-8 text-center sm:mt-[36px] sm:min-h-[60svh] sm:py-0">
+      <div aria-hidden="true" className="mb-5 flex h-[112px] w-[140px] shrink-0 items-center justify-center">
+        <div className="relative h-[92px] w-[120px]">
+          <div className="absolute top-2.5 left-2 h-[82px] w-[112px] rounded-xl bg-[#e9f2ff]" />
+          <svg viewBox="0 0 112 82" fill="none" className="absolute top-0 left-0 h-[82px] w-[112px] rounded-xl border border-[#edf1f6] bg-white shadow-[0_4px_12px_-7px_rgba(45,70,110,0.18)]">
+            <rect x="17" y="21" width="45" height="3" rx="1.5" fill="#e4e8ef" />
+            <rect x="17" y="31" width="33" height="3" rx="1.5" fill="#edf0f5" />
+            <path d="M18 50h53M18 60h37" stroke="#e8edf5" strokeWidth="3" strokeLinecap="round" strokeDasharray="5 6" />
+          </svg>
+          <svg viewBox="0 0 36 36" fill="none" className="absolute right-[-2px] bottom-[-2px] size-9 rounded-full border-[3px] border-white bg-[#e9f2ff] text-[#7da2d5]">
+            <path d="M24 14a7 7 0 1 0 .8 6M24 9v5h-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+      </div>
+      <h2 className="text-[16px] leading-6 font-semibold tracking-[-0.02em] text-[#414c5c]">답변 기록을 불러오지 못했어요.</h2>
+      <p className="mt-2 min-h-[44px] text-[12px] leading-[22px] font-normal text-[#8a95a5]">잠시 후 다시 시도해 주세요.</p>
+    </div>
   )
 }
 
@@ -68,7 +104,7 @@ function AnswerSkeleton() {
   </div>
 }
 
-function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answer[] }) {
+function AnswerDoc({ record, initial, preview = false }: { record: QuestionDetail; initial: Answer[]; preview?: boolean }) {
   const { refresh } = useAnswerOutlet()
   // 저장된 답변과 생성 중인 답변을 한 차수 선택 상태로 관리한다.
   const [{ attempts, pending, selectedId }, dispatchAttempts] = useReducer(answerAttemptsReducer, initial, createAnswerAttempts)
@@ -120,7 +156,7 @@ function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answe
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     const text = draft.trim()
-    if (!text || pending) return
+    if (preview || !text || pending) return
     dispatchAttempts({ type: 'submit', text })
     setOpen(false)
     setDraft('')
@@ -496,22 +532,15 @@ const CARD_TITLE = 'flex min-h-5 items-center gap-2 text-[13px] leading-5 font-s
 const CARD_BODY = 'mt-3'
 const BULLET = 'mt-[10px] size-1 shrink-0 rounded-full bg-[#a5afbd]'
 
-/** 답변을 보낸 뒤: 도는 링 + 빛이 지나가는 문구. 문구는 2초마다 번갈아 바뀐다 (모션 줄이기면 링도 멈추고 첫 문구 고정) */
-const WAITS = ['답변을 분석하고 있습니다.', '피드백을 작성하는 중입니다.']
+/** 첫 총평이 도착할 때까지 고정 문구와 작은 스피너를 보여 준다. */
 function Thinking() {
-  const reduce = useReducedMotion()
-  const [step, setStep] = useState(0)
-  useEffect(() => {
-    if (reduce) return
-    const t = window.setInterval(() => setStep((n) => (n + 1) % WAITS.length), 2000)
-    return () => window.clearInterval(t)
-  }, [reduce])
   return (
-    <div role="status" aria-live="polite" className="flex items-center gap-2">
-      <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-tint/15 border-t-toss motion-reduce:animate-none" />
-      <motion.span key={step} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : 0.25 }} className="shimmer-text text-[14px] font-medium">
-        {WAITS[reduce ? 0 : step]}
-      </motion.span>
+    <div role="status" aria-live="polite" className="flex min-h-7 items-center gap-2.5">
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-4 shrink-0 text-toss">
+        <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeOpacity="0.1" strokeWidth="1.75" />
+        <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeDasharray="12 48" className="origin-center animate-spin [animation-duration:1.2s] motion-reduce:animate-none" />
+      </svg>
+      <span className="text-[13px] leading-7 font-normal text-mute">답변을 분석하고 있어요.</span>
     </div>
   )
 }

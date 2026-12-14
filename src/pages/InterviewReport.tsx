@@ -23,7 +23,7 @@ const shortDate = (iso: string) => {
 const isAnalyzing = (session: VideoSessionItem) => session.reportStatus === 'PENDING' || session.reportStatus === 'GENERATING'
 /** 분석 중인 면접이 있으면 이 간격으로 목록을 다시 받아 상태를 바꾼다. */
 const LIST_REFRESH_MS = 10_000
-/** 개발 모드에서 ?mock 으로 열면 API 대신 점검용 데이터를 쓴다. */
+/** 개발 모드에서 ?mock이 붙은 주소에서만 점검용 데이터를 사용한다. */
 const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).has('mock')
 const loadSessions = MOCK ? mockSessions : fetchVideoSessions
 const loadReport = MOCK ? mockReport : fetchVideoReport
@@ -62,16 +62,18 @@ export default function InterviewReport() {
   const closed = (useLocation().state as { closed?: boolean } | null)?.closed === true
   const [activeId, setActiveId] = useState(() => closed ? null : readReportSelection(selectionKey))
   const session = items.find(item => item.id === activeId) ?? items[0]
-  // 고른 면접의 리포트. 완성(DONE)된 면접만 부르고, 늦게 온 다른 면접 응답은 id로 걸러 쓴다.
+  // 고른 면접의 리포트. 완성(DONE)된 면접만 부르고, 선택이 바뀌면 이전 요청의 응답은 버린다.
   const [loaded, setLoaded] = useState<{ id: string; report?: VideoReport; error?: string } | null>(null)
   const sessionId = session?.id
   const reportReady = session?.reportStatus === 'DONE'
   useEffect(() => {
     if (!sessionId || !reportReady) return
+    const request = new AbortController()
     loadReport(sessionId).then(
-      report => setLoaded({ id: sessionId, report }),
-      error => setLoaded({ id: sessionId, error: error instanceof ApiError ? error.message : '리포트를 불러오지 못했어요.' }),
+      report => { if (!request.signal.aborted) setLoaded({ id: sessionId, report }) },
+      error => { if (!request.signal.aborted) setLoaded({ id: sessionId, error: error instanceof ApiError ? error.message : '리포트를 불러오지 못했어요.' }) },
     )
+    return () => request.abort()
   }, [sessionId, reportReady])
   const current = loaded?.id === sessionId ? loaded : null
   const report = current?.report
@@ -167,7 +169,7 @@ export default function InterviewReport() {
                   <time dateTime={session.assignedDate}>{reportDate}</time>
                 </div>
               </header>
-              {isAnalyzing(session) && <ReportAnalyzing status={session.reportStatus} />}
+              {isAnalyzing(session) && <ReportAnalyzing />}
               {session.reportStatus === 'FAILED' && <ReportFailed />}
               {current?.error && <ReportLoadFailed />}
               {report && <>
@@ -196,7 +198,7 @@ export default function InterviewReport() {
 const CARD_BOX = 'video-report-card rounded-2xl border'
 /** 분석 중·실패처럼 리포트 대신 보여 주는 상태 화면: 헤더 바로 아래, 리포트 카드와 같은 흰 카드 안 가운데 */
 const STATE_BASE = `${CARD_BOX} flex flex-col items-center justify-center px-6 text-center`
-/** 분석 중 · 분석 실패: 아래 버튼·타임라인 몫을 빼고 위를 더 띄운다 */
+/** 분석 중 · 분석 실패: 아래 버튼·스피너 몫을 빼고 위를 더 띄운다 */
 const STATE_BOX = `${STATE_BASE} pt-14 pb-10`
 const SECTION_TITLE = 'px-1 text-[18px] leading-7 font-bold tracking-[-0.02em] text-paper'
 
@@ -217,45 +219,16 @@ function ReportNotice({ text }: { text: string }) {
   return <p className={`${CARD_BOX} p-6 text-center text-[13px] leading-6 text-sub`}>{text}</p>
 }
 
-/** 분석 중 단계: 서버 리포트 상태(PENDING → 답변 분석, GENERATING → 리포트 생성)를 그대로 보여 준다. 진행률은 서버가 주지 않아 지어내지 않는다 */
-const ANALYZING_STEPS = ['면접 종료', '답변 분석', '리포트 생성', '완료']
-
-/** 분석 중 화면: 단계를 타임라인 바로 보여 준다. 목록을 다시 받아 완료되면 리포트로 바뀐다 */
-function ReportAnalyzing({ status }: { status: VideoSessionItem['reportStatus'] }) {
-  const reduceMotion = useReducedMotion()
-  const current = status === 'PENDING' ? 1 : 2
-  const last = ANALYZING_STEPS.length - 1
+/** 분석 중 화면: 목록을 다시 받아 완료되면 리포트로 바뀐다. */
+function ReportAnalyzing() {
   return (
-    <section className={STATE_BOX} aria-live="polite" aria-label={`리포트 분석 중: ${ANALYZING_STEPS[current]} 단계`}>
+    <section className={STATE_BOX} role="status" aria-live="polite">
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className="mb-6 size-10 text-toss">
+        <circle cx="20" cy="20" r="16" stroke="currentColor" strokeOpacity="0.1" strokeWidth="3" />
+        <circle cx="20" cy="20" r="16" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray="25 101" className="origin-center animate-spin [animation-duration:1.2s] motion-reduce:animate-none" />
+      </svg>
       <h2 className="text-[15px] leading-6 font-semibold text-paper">답변을 분석해 리포트를 만들고 있어요.</h2>
-      <p className="mt-1 text-[13px] leading-6 text-mute">약 5분 정도 소요되며, 다른 화면으로 이동해도 분석은 계속돼요.</p>
-      <div className="relative mt-8 w-full max-w-[520px]">
-        {/* 점 사이 트랙: 지난 구간은 채우고, 지금 구간은 빛이 지나가며 진행 중임을 보여 준다 */}
-        <div aria-hidden className="absolute top-2 right-[12.5%] left-[12.5%] h-1 overflow-hidden rounded-full bg-[#eef1f5]">
-          <motion.span initial={reduceMotion ? false : { width: 0 }} animate={{ width: `${current / last * 100}%` }} transition={{ duration: reduceMotion ? 0 : 0.8, ease: [0.22, 1, 0.36, 1] }} className="absolute inset-y-0 left-0 rounded-full bg-[linear-gradient(90deg,#a8c4ec,#7da8e5)]" />
-          <span className="absolute inset-y-0 overflow-hidden" style={{ left: `${current / last * 100}%`, width: `${100 / last}%` }}>
-            {!reduceMotion && <motion.span className="block h-full w-1/2 rounded-full bg-[linear-gradient(90deg,transparent,#a8c4ec,transparent)]" animate={{ x: ['-100%', '200%'] }} transition={{ duration: 1.4, ease: 'easeInOut', repeat: Infinity }} />}
-          </span>
-        </div>
-        <ol className="relative grid grid-cols-4">
-          {ANALYZING_STEPS.map((label, i) => {
-            const done = i < current
-            const now = i === current
-            return (
-              <li key={label} aria-current={now ? 'step' : undefined} className="flex flex-col items-center">
-                <span aria-hidden className="relative grid size-5 place-items-center">
-                  {now && !reduceMotion && <motion.span className="absolute inset-0 rounded-full bg-[#7da8e5]" animate={{ scale: [1, 1.9], opacity: [0.35, 0] }} transition={{ duration: 1.6, ease: 'easeOut', repeat: Infinity }} />}
-                  <span className={`relative grid size-5 place-items-center rounded-full ${done ? 'bg-[#7da8e5] text-white' : now ? 'bg-white ring-2 ring-[#7da8e5]' : 'bg-white ring-2 ring-[#e3e6ea]'}`}>
-                    {done && <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
-                    {now && <span className="size-2 rounded-full bg-[#7da8e5]" />}
-                  </span>
-                </span>
-                <span className={`mt-3 text-[12px] ${now ? 'font-semibold text-paper' : done ? 'text-sub' : 'text-mute'}`}>{label}</span>
-              </li>
-            )
-          })}
-        </ol>
-      </div>
+      <p className="mt-1 text-[13px] leading-6 text-mute">약 5분 정도 소요되며, 다른 화면으로 이동해도 분석은 계속 진행돼요.</p>
     </section>
   )
 }
@@ -265,7 +238,7 @@ function ReportFailed() {
   return (
     <section className={STATE_BOX}>
       <h2 className="text-[15px] leading-6 font-semibold text-paper">분석 중에 문제가 생겨 리포트를 생성하지 못했어요.</h2>
-      <p className="mt-1 text-[13px] leading-6 text-mute">문의가 필요하면 아래 버튼을 이용해 주세요.</p>
+      <p className="mt-1 text-[13px] leading-6 text-mute">도움이 필요하면 문의해 주세요.</p>
       {/* TODO: 문의 창구(메일·채널)가 정해지면 연결한다 */}
       {/* 메인 화면의 '텍스트로 연습하기'와 같은 글자 링크 모양 */}
       <button type="button" className="group mt-5 inline-flex items-center gap-1 rounded-sm py-2 text-[12px] font-medium text-[#596574] transition-colors duration-[180ms] hover:text-[#3182F6] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-toss/40">문의하기 <span aria-hidden className="inline-block transition-transform duration-[180ms] ease-out group-hover:translate-x-[3px] motion-reduce:transform-none">→</span></button>
@@ -273,12 +246,12 @@ function ReportFailed() {
   )
 }
 
-/** 리포트 조회 실패 화면. 리포트는 완성됐지만 불러오지 못한 경우라 다시 열도록 안내한다 */
+/** 리포트 조회 실패 화면. 잠시 후 다시 시도하도록 안내한다. */
 function ReportLoadFailed() {
   return (
     <section className={`${STATE_BASE} py-12`}>
       <h2 className="text-[15px] leading-6 font-semibold text-paper">리포트를 불러오지 못했어요.</h2>
-      <p className="mt-1 text-[13px] leading-6 text-mute">일시적인 문제로 리포트를 표시하지 못했어요. 잠시 후 다시 열어 주세요.</p>
+      <p className="mt-1 text-[13px] leading-6 text-mute">일시적인 문제일 수 있어요. 잠시 후 다시 시도해 주세요.</p>
     </section>
   )
 }
