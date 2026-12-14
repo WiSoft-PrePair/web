@@ -471,11 +471,12 @@ function MetricHeading({ title, value }: { title: string; value: ReactNode }) {
   )
 }
 
-/** 답변별 질문 · 내 답변(STT 스크립트) · 개선 답변. 리뷰가 끝난 답변만 오고, 번호는 실제 질문 번호(seq)다. */
+/** 질문별 내 답변(STT 스크립트) · 개선 답변. 세트 질문이 모두 오고, 답하지 않은 질문(transcript null)은 보여 주기만 하고 고를 수 없다. */
 function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['answers']; selectionKey: string }) {
+  const answered = (index: number) => answers[index]?.transcript != null
   const [selected, setSelected] = useState(() => {
     const saved = Number(readReportSelection(selectionKey))
-    return Number.isInteger(saved) && saved >= 0 && saved < answers.length ? saved : 0
+    return Number.isInteger(saved) && answered(saved) ? saved : Math.max(0, answers.findIndex(answer => answer.transcript != null))
   })
   const reduceSelectionMotion = useReducedMotion()
   const active = answers[selected]
@@ -490,9 +491,10 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
         {answers.map(({ seq, question }, index) => (
           <li key={seq} className="relative">
             {selected === index && <motion.span aria-hidden initial={false} layoutId={reduceSelectionMotion ? undefined : 'video-report-question-highlight'} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }} className="pointer-events-none absolute inset-0 z-[1] rounded-lg bg-[#f4f6f9]" />}
-            <button type="button" onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${selected === index ? 'text-[#191f28]' : 'text-[#6b7684] hover:bg-[#fafafa]'}`}>
+            <button type="button" disabled={!answered(index)} onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${!answered(index) ? 'cursor-default text-[#b0b8c1]' : selected === index ? 'text-[#191f28]' : 'text-[#6b7684] hover:bg-[#fafafa]'}`}>
               <span className="shrink-0">Q{seq}.</span>
-              <span className="min-w-0">{question}</span>
+              <span className="min-w-0 flex-1">{question}</span>
+              {!answered(index) && <span className="shrink-0 text-[10px]">답변하지 않았어요</span>}
             </button>
           </li>
         ))}

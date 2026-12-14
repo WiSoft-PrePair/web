@@ -6,7 +6,7 @@ import type { VideoReport, VideoSessionItem } from '../lib/videoApi'
 const pacePoints = (average: number, count: number, swing: number) =>
   Array.from({ length: count }, (_, i) => Math.round(average + swing * Math.sin(i / 3) + (swing / 3) * Math.cos(i * 1.7)))
 
-const answer = (seq: number, question: string, transcript: string, improvedAnswer: string | null) => ({ seq, question, transcript, improvedAnswer })
+const answer = (seq: number, question: string, transcript: string | null, improvedAnswer: string | null) => ({ seq, question, transcript, improvedAnswer })
 
 const QUESTIONS = [
   '간단하게 자기소개 부탁드립니다.',
@@ -18,11 +18,15 @@ const QUESTIONS = [
 
 const fullAnswers = QUESTIONS.map((question, i) => answer(i + 1, question, `${i + 1}번 질문에 대한 답변 스크립트예요. 경험을 중심으로 이야기했어요.`, `${i + 1}번 답변을 결론부터 말하고 근거를 하나 덧붙이면 더 좋아요.`))
 
+/** 서버처럼 세트 질문을 모두 채운다. 답하지 않은 질문은 transcript·improvedAnswer가 null */
+const withUnanswered = (answered: ReturnType<typeof answer>[]) =>
+  QUESTIONS.map((question, i) => answered.find(item => item.seq === i + 1) ?? answer(i + 1, question, null, null))
+
 /** 시선만 바꿔 볼 때 쓰는 기본 리포트 */
 const SCENARIOS_BASE: VideoReport = {
   score: 75, duration: 300,
   pace: { average: 330, points: pacePoints(330, 60, 30), answerStarts: [0, 100, 200].map((start, i) => ({ seq: i + 1, start })) },
-  gaze: [], fillers: [{ word: '음', count: 3 }], summary: '시선 색 단계를 확인하는 목업이에요.', answers: fullAnswers.slice(0, 3),
+  gaze: [], fillers: [{ word: '음', count: 3 }], summary: '시선 색 단계를 확인하는 목업이에요.', answers: withUnanswered(fullAnswers.slice(0, 3)),
 }
 
 const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
@@ -56,7 +60,7 @@ const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
       gaze: [0, 0, 0, 0, 100, 0, 0, 0, 0],
       fillers: [],
       summary: '첫 질문만 답하고 면접을 마쳤어요.',
-      answers: [fullAnswers[0]],
+      answers: withUnanswered([fullAnswers[0]]),
     },
   },
   {
@@ -66,7 +70,7 @@ const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
       gaze: [0, 0, 0, 0, 100, 0, 0, 0, 0],
       fillers: [],
       summary: '답변 음성을 확인할 수 없었어요.',
-      answers: QUESTIONS.slice(0, 3).map((question, i) => answer(i + 1, question, '', null)),
+      answers: withUnanswered(QUESTIONS.slice(0, 3).map((question, i) => answer(i + 1, question, '', null))),
     },
   },
   {
@@ -77,7 +81,7 @@ const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
       gaze: [0, 0, 0, 0, 0, 0, 0, 0, 0],
       fillers: [{ word: '음', count: 1 }],
       summary: '영상에서 얼굴을 찾지 못했어요.',
-      answers: fullAnswers.slice(0, 2),
+      answers: withUnanswered(fullAnswers.slice(0, 2)),
     },
   },
   {

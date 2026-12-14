@@ -52,7 +52,8 @@ export type VideoReport = {
   gaze: number[]
   fillers: { word: string; count: number }[]
   summary: string
-  answers: { seq: number; question: string; transcript: string; improvedAnswer: string | null }[]
+  /** 세트 질문 전체. 답하지 않은 질문은 transcript·improvedAnswer가 null */
+  answers: { seq: number; question: string; transcript: string | null; improvedAnswer: string | null }[]
 }
 
 type ReportRaw = {
@@ -62,7 +63,7 @@ type ReportRaw = {
   gaze: number[]
   fillers: { word: string; count: number }[] | null
   summary: string
-  answers: { seq: number; question: string; transcript: string; improved_answer: string | null }[]
+  answers: { seq: number; question: string; transcript: string | null; improved_answer: string | null }[]
 }
 
 /** 완성된 리포트. 아직 분석 중이거나 실패면 409 VIDEO_REPORT_NOT_READY */
