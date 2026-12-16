@@ -3,7 +3,7 @@
 // 답변 영상 재생은 아직 연결 전이다.
 import { animate, motion, type MotionValue, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
 import { InterviewEmptyState } from '../components/InterviewEmptyState'
 import InterviewPreparation from '../components/InterviewPreparation'
@@ -12,6 +12,7 @@ import { VideoTagFilter } from '../components/VideoTagFilter'
 import { interviewSets } from '../data/interviewSets'
 import { ApiError, useMember } from '../lib/api'
 import { fetchVideoReport, fetchVideoSessions, type VideoReport, type VideoSessionItem } from '../lib/videoApi'
+import { confirmClose, forgetClose, readPendingCloses, type PendingClose } from '../lib/pendingVideoClose'
 import { mockReport, mockSessions } from '../data/videoReportScenarios'
 
 const setName = (setNo: number) => interviewSets.find(set => set.setNo === setNo)?.name ?? `${setNo}세트`
@@ -20,14 +21,15 @@ const shortDate = (iso: string) => {
   const date = new Date(`${iso}T00:00:00`)
   return `${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')} (${date.toLocaleDateString('ko-KR', { weekday: 'short' })})`
 }
-const isAnalyzing = (session: VideoSessionItem) => session.reportStatus === 'PENDING' || session.reportStatus === 'GENERATING'
+type CloseFailure = Omit<VideoSessionItem, 'reportStatus'> & {
+  retrying: boolean
+  answerState: 'saved' | 'unknown' | 'none'
+  onRetry: () => void
+}
+type ReportRow = VideoSessionItem | (CloseFailure & { reportStatus: 'CLOSE_FAILED' })
+const isAnalyzing = (session: ReportRow) => session.reportStatus === 'PENDING' || session.reportStatus === 'GENERATING'
 /** 분석 중인 면접이 있으면 이 간격으로 목록을 다시 받아 상태를 바꾼다. */
 const LIST_REFRESH_MS = 10_000
-/** 개발 모드에서 ?mock이 붙은 주소에서만 점검용 데이터를 사용한다. */
-const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).has('mock')
-const loadSessions = MOCK ? mockSessions : fetchVideoSessions
-const loadReport = MOCK ? mockReport : fetchVideoReport
-
 function readReportSelection(key: string) {
   try { return sessionStorage.getItem(key) } catch { return null }
 }
@@ -37,6 +39,37 @@ function rememberReportSelection(key: string, value: string) {
 }
 
 export default function InterviewReport() {
+  const { search, key } = useLocation()
+  const member = useMember()
+  if (import.meta.env.DEV && new URLSearchParams(search).has('mock')) return <MockReport />
+  return <ReportPage key={`${member?.memberId}:${key}`} />
+}
+
+function MockReport() {
+  const navigate = useNavigate()
+  const { search } = useLocation()
+  const [retrying, setRetrying] = useState(false)
+  useEffect(() => {
+    if (!retrying) return
+    const timer = window.setTimeout(() => {
+      setRetrying(false)
+      navigate('?mock', { replace: true, state: { mockId: 'mock-pending' } })
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [retrying, navigate])
+  const preview = new URLSearchParams(search).get('mock') === 'close-failed'
+  return <ReportPage mock key={search} showFailure={preview} closeFailure={{
+    id: 'mock-close-failed', setNo: 1, assignedDate: '2026-12-17', question: '면접 종료 실패',
+    retrying, answerState: 'saved', onRetry: () => {
+      if (!preview) navigate('?mock=close-failed', { replace: true })
+      setRetrying(true)
+    },
+  }} />
+}
+
+export function ReportPage({ initialClose, closeFailure, showFailure = true, mock = false }: { initialClose?: PendingClose; closeFailure?: CloseFailure; showFailure?: boolean; mock?: boolean }) {
+  const loadSessions = mock ? mockSessions : fetchVideoSessions
+  const loadReport = mock ? mockReport : fetchVideoReport
   const member = useMember()
   const selectionKey = `prepair:video-report:${member?.memberId ?? 'guest'}`
   const reduceMotion = useReducedMotion()
@@ -47,21 +80,71 @@ export default function InterviewReport() {
   const [listError, setListError] = useState<string | null>(null)
   useEffect(() => {
     loadSessions().then(setSessions, error => setListError(error instanceof ApiError ? error.message : '면접 목록을 불러오지 못했어요.'))
-  }, [])
+  }, [loadSessions])
   // 분석 중인 면접이 끝나면 목록에서 바로 완료로 바뀌도록 주기적으로 다시 받는다.
   const analyzing = sessions?.some(isAnalyzing) ?? false
   useEffect(() => {
-    if (!analyzing || MOCK) return
+    if (!analyzing || mock) return
     const timer = setInterval(() => { fetchVideoSessions().then(setSessions).catch(() => {}) }, LIST_REFRESH_MS)
     return () => clearInterval(timer)
-  }, [analyzing])
-  const items = (sessions ?? []).map(item => ({ ...item, set: setName(item.setNo) }))
+  }, [analyzing, mock])
+  const navigate = useNavigate()
+  const memberId = mock ? undefined : member?.memberId
+  const [pending, setPending] = useState(() => {
+    const stored = memberId ? readPendingCloses(memberId) : []
+    return initialClose ? [initialClose, ...stored.filter(item => item.id !== initialClose.id)] : stored
+  })
+  const [retryId, setRetryId] = useState<string | null>(null)
+  const [retryError, setRetryError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!memberId) return
+    const sync = () => setPending(readPendingCloses(memberId))
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [memberId])
+  // 응답만 유실된 경우에는 서버 목록이 종료 확인을 대신한다.
+  useEffect(() => {
+    if (!memberId || !sessions) return
+    for (const item of pending) {
+      if (sessions.some(s => s.id === item.id)) forgetClose(memberId, item.id)
+    }
+  }, [sessions, pending, memberId])
+
+  const retry = async (id: string) => {
+    if (!memberId || retryId) return
+    setRetryId(id)
+    setRetryError(null)
+    try {
+      const status = await confirmClose(memberId, id)
+      if (status === 'NONE') return navigate('/app/interview/new', { replace: true })
+      return navigate('/app/interview/report', { replace: true, state: { closed: true, sessionId: id } })
+    } catch {
+      setRetryError(id)
+      setRetryId(null)
+    }
+  }
+  const failures: CloseFailure[] = closeFailure ? [closeFailure] : pending
+    .filter(item => !sessions?.some(s => s.id === item.id))
+    .map(item => ({
+      ...item, question: '면접 종료 재시도', retrying: retryId === item.id,
+      onRetry: () => void retry(item.id),
+    }))
+  const rows: ReportRow[] = [
+    ...failures.map(item => ({ ...item, reportStatus: 'CLOSE_FAILED' as const })),
+    ...(sessions ?? []),
+  ]
+  const items = rows.map(item => ({ ...item, set: setName(item.setNo) }))
   const visibleSessions = items.filter(item => tag === '전체' || item.set === tag)
   const tagCounts = Object.fromEntries(items.map(item => [item.set, items.filter(other => other.set === item.set).length]))
   // 면접을 막 끝내고 왔으면(state.closed) 지난 선택 대신 목록 첫 항목(방금 끝낸 면접)을 연다.
-  const closed = (useLocation().state as { closed?: boolean } | null)?.closed === true
-  const [activeId, setActiveId] = useState(() => closed ? null : readReportSelection(selectionKey))
-  const session = items.find(item => item.id === activeId) ?? items[0]
+  const state = useLocation().state as { closed?: boolean; sessionId?: string; mockId?: string } | null
+  const [activeId, setActiveId] = useState(() => {
+    if (initialClose) return initialClose.id
+    if (closeFailure && showFailure) return closeFailure.id
+    if (mock && state?.mockId) return state.mockId
+    return state?.closed ? state.sessionId ?? null : readReportSelection(selectionKey)
+  })
+  const session = items.find(item => item.id === activeId) ?? (mock ? items.find(item => item.reportStatus !== 'CLOSE_FAILED') : items[0])
   // 고른 면접의 리포트. 완성(DONE)된 면접만 부르고, 선택이 바뀌면 이전 요청의 응답은 버린다.
   const [loaded, setLoaded] = useState<{ id: string; report?: VideoReport; error?: string } | null>(null)
   const sessionId = session?.id
@@ -74,7 +157,7 @@ export default function InterviewReport() {
       error => { if (!request.signal.aborted) setLoaded({ id: sessionId, error: error instanceof ApiError ? error.message : '리포트를 불러오지 못했어요.' }) },
     )
     return () => request.abort()
-  }, [sessionId, reportReady])
+  }, [sessionId, reportReady, loadReport])
   const current = loaded?.id === sessionId ? loaded : null
   const report = current?.report
   const nickname = member?.nickname?.trim()
@@ -116,13 +199,13 @@ export default function InterviewReport() {
                 if (first) { setActiveId(first.id); rememberReportSelection(selectionKey, first.id) }
               }
             }} />
-            <ul className="mt-1.5 min-h-0 flex-1 overflow-y-auto">
+            <ul className={`mt-1.5 min-h-0 flex-1 overflow-y-auto ${failures.length ? 'max-sm:max-h-40 max-sm:flex-none' : ''}`}>
               {sessions && visibleSessions.length === 0 && <li className="px-2 py-6 text-center text-[12px] text-mute">조건에 맞는 면접 기록이 없어요.</li>}
               {visibleSessions.map((s) => {
                 const on = s.id === session?.id
                 const title = s.question
                 const finished = s.reportStatus === 'DONE'
-                const failed = s.reportStatus === 'FAILED'
+                const failed = s.reportStatus === 'FAILED' || s.reportStatus === 'CLOSE_FAILED'
                 return (
                   <li key={s.id} className="group relative">
                     {on && <motion.span layoutId="video-active-row" transition={{ type: 'spring', stiffness: 500, damping: 40 }} className="absolute inset-0 rounded-xl bg-white/55 ring-1 ring-white/80" />}
@@ -130,7 +213,7 @@ export default function InterviewReport() {
                       type="button"
                       onClick={() => {
                         setActiveId(s.id)
-                        rememberReportSelection(selectionKey, s.id)
+                        if (!mock) rememberReportSelection(selectionKey, s.id)
                       }}
                       aria-current={on ? 'page' : undefined}
                       title={title}
@@ -138,7 +221,7 @@ export default function InterviewReport() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-[11.5px] text-mute tabular-nums">
-                          <span role="img" aria-label={finished ? '분석 완료' : failed ? '분석 실패' : '분석 중'} className={`grid size-3.5 shrink-0 place-items-center rounded-full ${finished ? 'bg-tint/10 text-sub' : failed ? 'bg-[#fdecec] text-[#e5484d]' : 'border border-dashed border-dim animate-[spin_2s_linear_infinite] motion-reduce:animate-none'}`}>
+                          <span role="img" aria-label={s.reportStatus === 'CLOSE_FAILED' ? '종료 실패' : finished ? '분석 완료' : failed ? '분석 실패' : '분석 중'} className={`grid size-3.5 shrink-0 place-items-center rounded-full ${finished ? 'bg-tint/10 text-sub' : failed ? 'bg-[#fdecec] text-[#e5484d]' : 'border border-dashed border-dim animate-[spin_2s_linear_infinite] motion-reduce:animate-none'}`}>
                             {failed && <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg>}
                             {finished && <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
                           </span>
@@ -169,6 +252,7 @@ export default function InterviewReport() {
                   <time dateTime={session.assignedDate}>{reportDate}</time>
                 </div>
               </header>
+              {session.reportStatus === 'CLOSE_FAILED' && <CloseFailureNotice {...session} failedAgain={retryError === session.id} />}
               {isAnalyzing(session) && <ReportAnalyzing />}
               {session.reportStatus === 'FAILED' && <ReportFailed />}
               {current?.error && <ReportLoadFailed />}
@@ -229,6 +313,32 @@ function ReportAnalyzing() {
       </svg>
       <h2 className="text-[15px] leading-6 font-semibold text-paper">답변을 분석해 리포트를 만들고 있어요.</h2>
       <p className="mt-1 text-[13px] leading-6 text-mute">약 5분 정도 소요되며, 다른 화면으로 이동해도 분석은 계속 진행돼요.</p>
+    </section>
+  )
+}
+
+function CloseFailureNotice({ retrying, answerState, onRetry, failedAgain }: CloseFailure & { failedAgain: boolean }) {
+  return (
+    <section className={STATE_BOX} aria-live="polite">
+      {retrying ? (
+        <p role="status" className="text-[15px] leading-6 font-semibold text-paper">면접 종료를 확인하고 있어요.</p>
+      ) : (
+        <>
+          <h2 className="text-[15px] leading-6 font-semibold text-paper">{failedAgain ? '면접 종료를 다시 요청했지만 응답을 확인하지 못했어요.' : '면접 종료 처리 중 문제가 발생했어요.'}</h2>
+          <p className="mt-1 text-[13px] leading-6 break-keep text-sub">
+            {answerState === 'saved' && '답변은 저장됐어요. 리포트를 받으려면 이 화면에서 다시 시도해 주세요.'}
+            {answerState === 'unknown' && '마지막 답변은 저장되지 않았을 수 있어요.'}
+            {answerState === 'none' && '연결 상태를 확인하고 다시 시도해 주세요.'}
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-6 h-11 rounded-xl bg-toss px-6 text-[14px] font-semibold text-white transition-[background-color,scale] hover:bg-toss-hover focus-visible:ring-2 focus-visible:ring-toss/40 focus-visible:ring-offset-2 active:scale-[0.98]"
+          >
+            면접 종료 재시도
+          </button>
+        </>
+      )}
     </section>
   )
 }

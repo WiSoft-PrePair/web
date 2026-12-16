@@ -1,12 +1,14 @@
 import { motion } from 'motion/react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ThemeRoot } from '../components/AppShell'
+import { ReportPage } from './InterviewReport'
 import { BottomSheet } from '../components/BottomSheet'
 import { findSet } from '../data/interviewSets'
-import { ApiError } from '../lib/api'
+import { confirmClose, rememberClose, type PendingClose } from '../lib/pendingVideoClose'
+import { ApiError, useMember } from '../lib/api'
 import { startAnswerRecording, type AnswerFiles, type AnswerRecording } from '../lib/answerRecorder'
-import { closeVideoInterview, issueUploadUrls, startVideoInterview, submitVideoAnswer, uploadFile, type VideoQuestion } from '../lib/videoApi'
+import { issueUploadUrls, startVideoInterview, submitVideoAnswer, uploadFile, type VideoQuestion } from '../lib/videoApi'
 
 type Status = 'loading' | 'ok' | 'denied' | 'none' | 'unsupported'
 
@@ -45,13 +47,23 @@ const BARS = 5
  */
 
 export default function InterviewRoom() {
+  const memberId = useMember()?.memberId
+  const { state } = useLocation()
+  if (memberId && state?.closeMember === memberId && state?.pendingClose) {
+    return <ReportPage key={memberId} initialClose={state.pendingClose} />
+  }
+  return memberId ? <LiveInterview key={memberId} memberId={memberId} /> : null
+}
+
+function LiveInterview({ memberId }: { memberId: string }) {
+  const location = useLocation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   // TODO: ?mode=portfolio(포트폴리오 맞춤 질문)는 서버가 없어 1세트로 대신한다
   const { setNo } = findSet(params.get('set'))
   // 면접 시작 API로 받은 질문(seq 순) · 세션 id (답변 제출·종료 API에서 쓴다)
   const [items, setItems] = useState<VideoQuestion[]>([])
-  const sessionId = useRef<string | null>(null)
+  const [session, setSession] = useState<{ id: string; assignedDate: string } | null>(null)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState('')
   const questions = items.map((q) => q.question)
@@ -90,9 +102,9 @@ export default function InterviewRoom() {
   const [submitted, setSubmitted] = useState(0)
   // 진행 중인 저장 작업. 저장 중에 종료하기를 누르면 이 작업이 끝난 뒤 종료해, 방금 답한 답변이 빠지지 않게 한다
   const saveTask = useRef<Promise<void> | null>(null)
-  const submittedCount = useRef(0)
   const finishing = useRef(false)
-  const [leaving, setLeaving] = useState(false)
+  const answerState = useRef<PendingClose['answerState']>('none')
+  const [closingSession, setClosingSession] = useState(false)
 
   const live = useRef<{ cam: MediaStream | null; mic: MediaStream | null }>({ cam: null, mic: null })
   const deviceRequest = useRef({ cam: 0, mic: 0 })
@@ -191,10 +203,10 @@ export default function InterviewRoom() {
 
   // 진행 시간 (면접 시작 뒤부터)
   useEffect(() => {
-    if (!started) return
+    if (!started || closingSession) return
     const t = window.setInterval(() => setSeconds((s) => s + 1), 1000)
     return () => window.clearInterval(t)
-  }, [started])
+  }, [started, closingSession])
 
   const switchDevice = useCallback(async (kind: 'cam' | 'mic', deviceId: string) => {
     const requested = ++deviceRequest.current[kind]
@@ -273,7 +285,7 @@ export default function InterviewRoom() {
     setStartError('')
     try {
       const r = await startVideoInterview(setNo)
-      sessionId.current = r.sessionId
+      setSession({ id: r.sessionId, assignedDate: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format() })
       setItems(r.questions)
       setStarted(true)
     } catch (e) {
@@ -286,21 +298,33 @@ export default function InterviewRoom() {
   const exitFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   }
-  // 면접을 끝낸다: 진행 중인 녹화는 버리고, 시작한 면접이면 종료 API를 부른다. 답변이 있으면 리포트 화면으로
+  // 최초 종료 시에만 진행 중인 답변 저장을 기다리고 녹화와 장치를 정리한다.
   const finish = async () => {
-    if (finishing.current) return
+    if (finishing.current || !session) return
     finishing.current = true
-    setLeaving(true)
-    // 저장 중이면 끝날 때까지 기다린다. 실패해도 그대로 종료하고, 그 답변은 리포트에서 빠진다
-    await saveTask.current?.catch(() => {})
+    setClosingSession(true)
+    await saveTask.current
     recording.current?.cancel()
     recording.current = null
-    stop(cam)
-    stop(mic)
+    deviceRequest.current.cam += 1
+    deviceRequest.current.mic += 1
+    stop(live.current.cam)
+    stop(live.current.mic)
+    live.current = { cam: null, mic: null }
+    setCam(null)
+    setMic(null)
     exitFullscreen()
-    if (sessionId.current) await closeVideoInterview(sessionId.current).catch(() => {})
-    if (submittedCount.current > 0) return navigate('/app/interview/report', { replace: true, state: { closed: true } })
-    navigate('/app/interview/new', { replace: true })
+    // 요청 직후 탭이 닫히거나 응답이 유실돼도 리포트 목록에서 복구한다.
+    const pendingClose = { ...session, setNo, answerState: answerState.current }
+    rememberClose(memberId, pendingClose)
+    try {
+      const status = await confirmClose(memberId, session.id)
+      if (status === 'NONE') return navigate('/app/interview/new', { replace: true })
+      return navigate('/app/interview/report', { replace: true, state: { closed: true, sessionId: session.id } })
+    } catch {
+      // 면접 URL을 유지하고 새로고침 시 장치를 다시 켜지 않는다.
+      return navigate(location.pathname + location.search, { replace: true, state: { closeMember: memberId, pendingClose } })
+    }
   }
   const leave = () => {
     if (started) return void finish()
@@ -321,13 +345,14 @@ export default function InterviewRoom() {
   const last = index === questions.length - 1
   // 다음 질문(마지막은 면접 마치기): 녹화를 멈추고 두 파일을 올린 뒤 제출한다. 실패하면 이 질문에 머물러 다시 시도할 수 있다
   const next = async () => {
-    if (!started || saving || finishing.current || !sessionId.current) return
-    const task = save(sessionId.current)
+    if (!started || saving || finishing.current || !session) return
+    const task = save(session.id)
     saveTask.current = task
     await task
     saveTask.current = null
   }
   const save = async (id: string) => {
+    answerState.current = 'unknown'
     setSaving(true)
     setSaveError('')
     try {
@@ -346,8 +371,8 @@ export default function InterviewRoom() {
       await Promise.all([uploadFile(urls.audioUrl, files.audio.blob, files.audio.type), uploadFile(urls.videoUrl, files.video.blob, files.video.type)])
       await submitVideoAnswer(id, seq)
       pendingFiles.current = null
-      submittedCount.current += 1
-      setSubmitted(submittedCount.current)
+      answerState.current = 'saved'
+      setSubmitted((count) => count + 1)
       // 종료하기를 눌러 기다리는 중이면 다음 질문으로 넘기지 않는다 (종료는 finish가 이어서 한다)
       if (finishing.current) return
       if (last) return void finish()
@@ -361,7 +386,7 @@ export default function InterviewRoom() {
   }
 
   // 질문마다 미리 만든 음성을 재생한다. 끝나거나 재생하지 못하면 바로 답변할 수 있게
-  const audioUrl = started ? items[index]?.audioUrl : undefined
+  const audioUrl = started && !closingSession ? items[index]?.audioUrl : undefined
   useEffect(() => {
     if (!audioUrl) return
     const audio = new Audio(audioUrl)
@@ -389,7 +414,7 @@ export default function InterviewRoom() {
 
   // 스페이스 키로도 다음 질문으로 (답변 중일 때만. 버튼에 포커스가 있으면 버튼 자체 동작에 맡긴다)
   useEffect(() => {
-    if (!started || !answering || confirmingLeave) return // 종료 확인 창이 떠 있으면 Space로 넘기지 않는다
+    if (!started || !answering || closingSession || confirmingLeave) return // 종료 확인 창이 떠 있으면 Space로 넘기지 않는다
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat || (e.target as HTMLElement).closest('button, input, textarea, select')) return
       e.preventDefault()
@@ -414,6 +439,12 @@ export default function InterviewRoom() {
     denied: '브라우저에서 마이크 권한을 허용해 주세요.',
   }
   const deviceError = speakerError || (speakerChecked ? micMessages[micStatus] : undefined)
+
+  if (closingSession) {
+    return <ThemeRoot className="grid min-h-svh place-items-center text-paper">
+      <p role="status">{saving ? '답변을 저장하고 있어요.' : '면접 종료를 확인하고 있어요.'}</p>
+    </ThemeRoot>
+  }
 
   return (
     <ThemeRoot className="relative flex h-svh flex-col overflow-hidden bg-[radial-gradient(ellipse_60%_55%_at_50%_48%,#dceaff,#f3f8ff_62%,#fbfdff)] text-soft">
@@ -621,10 +652,9 @@ export default function InterviewRoom() {
           <button
             type="button"
             onClick={leave}
-            disabled={leaving}
             className="h-11 rounded-xl bg-tint/[0.05] text-[15px] font-semibold text-sub outline-none transition-[background-color,scale] hover:bg-tint/[0.08] focus-visible:ring-2 focus-visible:ring-toss/40 active:scale-[0.98]"
           >
-            {leaving ? (saving ? '저장하는 중…' : '종료하는 중…') : started ? '종료하기' : '나가기'}
+            {started ? '종료하기' : '나가기'}
           </button>
           <button
             type="button"
