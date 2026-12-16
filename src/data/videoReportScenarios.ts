@@ -31,6 +31,16 @@ const SCENARIOS_BASE: VideoReport = {
 
 const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
   {
+    item: { id: 'mock-no-delivery', setNo: 1, question: '전달력 전체 데이터 없음: 말 속도·시선·말버릇', assignedDate: '2026-12-16', reportStatus: 'DONE' },
+    report: {
+      score: 30, duration: 0, pace: null,
+      gaze: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      fillers: [],
+      summary: '음성과 시선 분석 결과가 모두 없는 상태의 UI 확인용 예시예요.',
+      answers: withUnanswered(QUESTIONS.slice(0, 3).map((question, i) => answer(i + 1, question, '', null))),
+    },
+  },
+  {
     item: { id: 'mock-normal', setNo: 1, question: '정상: 지표 모두 있음', assignedDate: '2026-12-14', reportStatus: 'DONE' },
     report: {
       score: 82, duration: 540,

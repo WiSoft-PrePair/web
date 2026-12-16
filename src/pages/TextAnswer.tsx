@@ -454,8 +454,8 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, sweep = fals
             <div role={score === undefined ? undefined : 'meter'} aria-label={score === undefined ? '점수 없음' : '면접 점수'} aria-valuemin={score === undefined ? undefined : 0} aria-valuemax={score === undefined ? undefined : 100} aria-valuenow={score} className="w-32 max-w-full sm:absolute sm:inset-4 sm:w-auto">
               <svg viewBox="0 0 144 144" className="block w-full sm:h-full" aria-hidden>
                 <circle cx="72" cy="72" r="48" fill="none" stroke="#dce6f5" strokeWidth="24" />
-                {score !== undefined && <motion.circle cx="72" cy="72" r="48" transform="rotate(-90 72 72)" fill="none" stroke="#7da8e5" strokeWidth="24" strokeLinecap="round" strokeDasharray={Math.PI * 96} initial={reduceMotion ? false : { strokeDashoffset: Math.PI * 96 }} animate={{ strokeDashoffset: Math.PI * 96 * (1 - score / 100) }} transition={{ duration: reduceMotion ? 0 : 1.2, ease: [0.22, 1, 0.36, 1] }} />}
-                <text x="72" y="72" textAnchor="middle" dominantBaseline="central" className="fill-[#191f28] text-[15px] font-bold tabular-nums">{score ?? '—'}</text>
+                {score !== undefined && <motion.circle cx="72" cy="72" r="48" transform="rotate(-90 72 72)" fill="none" stroke="#7da8e5" strokeOpacity={score > 0 ? 1 : 0} strokeWidth="24" strokeLinecap="round" strokeDasharray={Math.PI * 96} initial={reduceMotion ? false : { strokeDashoffset: Math.PI * 96 }} animate={{ strokeDashoffset: score >= 100 ? 0 : Math.max(36, Math.PI * 96 * (1 - score / 100)) }} transition={{ duration: reduceMotion ? 0 : 1.2, ease: [0.22, 1, 0.36, 1] }} />}
+                <text x="72" y="72" textAnchor="middle" dominantBaseline="central" className="fill-[#191f28] text-[20px] font-bold tabular-nums">{score ?? '—'}</text>
               </svg>
             </div>
           </section>
@@ -474,8 +474,8 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, sweep = fals
 
       <section aria-labelledby="answer-feedback-title" className="pt-6">
         <h2 id="answer-feedback-title" className="mb-4 px-1 text-[18px] leading-7 font-bold tracking-[-0.02em] text-paper">답변 평가</h2>
-        <div className={`${CARD_BOX} grid min-w-0 @min-[800px]:grid-cols-[1.1fr_1fr]`}>
-          <section data-mark-box className="min-w-0 p-5 @min-[800px]:border-r @min-[800px]:border-[#edf0f4]">
+        <div className="min-w-0 space-y-4">
+          <section data-mark-box className={`${CARD_BOX} min-w-0 p-5`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className={CARD_TITLE}>
                 <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-[#414b57]" fill="currentColor" aria-hidden><path d="M6 3a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4h1v3a1 1 0 0 0 1.6.8L13.67 18H18a4 4 0 0 0 4-4V7a4 4 0 0 0-4-4H6Z" /></svg>
@@ -485,24 +485,24 @@ function MarkedFeedback({ answer, summary, marks, guide, followUps, sweep = fals
             </div>
             <p className="mt-3 leading-7 whitespace-pre-wrap"><Marked text={answer} marks={marks} sweep={sweep} /></p>
           </section>
-          <div className="min-w-0 border-t border-[#edf0f4] @min-[800px]:border-t-0">
-            {hasGuide && <section className="p-5">
+          {(hasGuide || followUps.length > 0) && <div className={`grid min-w-0 items-start gap-4 ${hasGuide && followUps.length > 0 ? '@min-[800px]:grid-cols-2' : ''}`}>
+            {hasGuide && <section className={`${CARD_BOX} min-w-0 p-5`}>
               <h3 className={CARD_TITLE}>
                 <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-[#414b57]" fill="currentColor" aria-hidden><path d="m16.6 3.4 4 4 1-1a2.83 2.83 0 0 0-4-4l-1 1ZM15.2 4.8 3.7 16.3a2 2 0 0 0-.5.9L2 22l4.8-1.2a2 2 0 0 0 .9-.5L19.2 8.8l-4-4Z" /></svg>
-                다음엔 이렇게 해 보세요
+                개선 방향
               </h3>
               <GuideSteps guide={guide} caret={live?.caret === 'guide'} />
             </section>}
-            {followUps.length > 0 && <section className={`p-5 ${hasGuide ? 'border-t border-[#edf0f4]' : ''}`}>
+            {followUps.length > 0 && <section className={`${CARD_BOX} min-w-0 p-5`}>
               <h3 className={CARD_TITLE}>
                 <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-[#414b57]" fill="currentColor" aria-hidden><path d="M5 3a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h3v3a1 1 0 0 0 1.6.8L14.67 18H19a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H5Zm2 5h10v2H7V8Zm0 4h7v2H7v-2Z" /></svg>
-                이런 질문이 이어질 수 있어요
+                꼬리 질문
               </h3>
               <ul className="mt-3 space-y-2">
                 {followUps.map((question, i) => <li key={i} className="flex gap-2.5"><span aria-hidden className={BULLET} /><span>{question.replace(/^(?:[-•]\s*|\d+[.)]\s*)/, '')}{live?.caret === 'followUps' && i === followUps.length - 1 && <Caret />}</span></li>)}
               </ul>
             </section>}
-          </div>
+          </div>}
         </div>
       </section>
     </div>

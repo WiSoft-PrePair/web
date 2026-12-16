@@ -284,14 +284,15 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
   const [answerIndex, setAnswerIndex] = useState<number | null>(null)
   const [gazeIndex, setGazeIndex] = useState<number | null>(null)
   // 가장 높은 방향을 고른다. 정면과 같으면 정면을 우선한다.
-  const maxGaze = Math.max(...REPORT.gaze)
-  const mainGaze = REPORT.gaze[4] === maxGaze ? 4 : REPORT.gaze.indexOf(maxGaze)
+  const gaze = Array.isArray(REPORT.gaze) && REPORT.gaze.length === 9 && REPORT.gaze.every(value => Number.isFinite(value) && value >= 0) ? REPORT.gaze : []
+  const maxGaze = Math.max(0, ...gaze)
+  const mainGaze = gaze[4] === maxGaze ? 4 : gaze.indexOf(maxGaze)
   const mainGazeLabel = GAZE_DIRECTIONS[mainGaze]
   const maxHabitCount = Math.max(1, ...REPORT.fillers.map(filler => filler.count))
   // 말이 없던 면접은 말 속도 점이 없다. 그래프 계산이 깨지지 않게 빈 값으로 두고 안내 문구를 보여 준다.
-  const hasPace = !!REPORT.pace && REPORT.pace.points.length > 1
+  const hasPace = !!REPORT.pace && REPORT.pace.points.length > 1 && REPORT.pace.points.every(value => Number.isFinite(value) && value >= 0)
   const hasSpeech = REPORT.duration > 0
-  const hasGaze = REPORT.gaze.some(value => value > 0)
+  const hasGaze = gaze.some(value => value > 0)
   const samples = hasPace && REPORT.pace ? REPORT.pace.points : [0, 0]
   const answerStarts = hasPace && REPORT.pace ? REPORT.pace.answerStarts.map(answer => answer.start) : [0]
   const duration = REPORT.duration || 1
@@ -301,7 +302,7 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
   // 면접 전체를 같은 간격으로 나눈 그래프 위에, 답변이 시작한 시각마다 경계선을 긋는다.
   const toX = (seconds: number) => 12 + seconds / duration * 296
   const answerDividers = answerStarts.slice(1).map(toX)
-  const paceValue = hasPace && REPORT.pace ? `평균 ${REPORT.pace.average}음절` : '-'
+  const paceValue = hasPace && REPORT.pace ? `평균 ${REPORT.pace.average}음절` : '알 수 없음'
   // 마우스를 올린 답변 구간을 찾는 양 끝(그래프 시작·끝 또는 경계선).
   const answerEdges = [12, ...answerDividers, 308]
   // 인접 구간의 기울기를 이어 준다. 실제 측정점을 지나면서 극값 밖으로 꺾이거나 튀지 않는다.
@@ -333,6 +334,7 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
   const durations = lengths.map((length, i) => length / ((samples[i] + samples[i + 1]) / 2))
   const normalizedStops = (values: number[]) => {
     const total = values.reduce((sum, value) => sum + value, 0)
+    if (!Number.isFinite(total) || total <= 0) return Array.from({ length: values.length + 1 }, (_, i) => i / values.length).join(';')
     const cumulative = values.reduce<number[]>((stops, value) => [...stops, stops[stops.length - 1] + value], [0])
     return cumulative.map((value, i) => i === cumulative.length - 1 ? 1 : value / total).join(';')
   }
@@ -340,7 +342,15 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
     <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <section className={`${CARD_BOX} soft-gloss-card flex min-w-0 flex-col p-5`}>
           <MetricHeading title="말 속도" value={paceValue} />
-          {!hasPace && <div aria-hidden className="my-4 h-[136px]" />}
+          {!hasPace && <div aria-hidden className="mx-auto my-4 flex h-[136px] w-full max-w-[360px] flex-col justify-center">
+            <div className="relative h-[112px] w-full translate-y-3">
+            <svg viewBox="0 0 320 160" className="h-[112px] w-full" preserveAspectRatio="none">
+              <path d="M48 108 C74 100 92 132 112 128 S140 56 160 64 S184 140 204 132 S226 12 250 16 S270 62 276 106" fill="none" stroke="#d5d5d5" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+            <span className="absolute top-[10%] left-[78.125%] size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#cecece]" />
+            </div>
+            <div className="mt-1 h-4" />
+          </div>}
           {hasPace && <div className="mx-auto my-4 flex h-[136px] w-full max-w-[360px] flex-col justify-center">
             <div className="relative">
             <svg ref={speechSvg} viewBox="0 0 320 160" role="img" aria-label="면접 전반의 말 속도 추이와 답변 구간" className="h-[112px] w-full" preserveAspectRatio="none">
@@ -409,11 +419,15 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
           <p className="mt-auto pt-3 text-center text-[12px] leading-5 text-mute">{hasPace ? '답변 중 말 속도가 어떻게 변했는지 담았어요.' : '답변 음성을 분석할 수 없어 말 속도를 측정하지 못했어요.'}</p>
         </section>
         <section className={`${CARD_BOX} soft-gloss-card flex min-w-0 flex-col p-5`}>
-          <MetricHeading title="시선" value={hasGaze ? <>{mainGazeLabel} <AnimatedPercent value={maxGaze} progress={gazeProgress} /></> : '-'} />
-          {!hasGaze && <div aria-hidden className="my-4 h-[136px]" />}
+          <MetricHeading title="시선" value={hasGaze ? <>{mainGazeLabel} <AnimatedPercent value={maxGaze} progress={gazeProgress} /></> : '알 수 없음'} />
+          {!hasGaze && <div aria-hidden className="mx-auto my-4 flex h-[136px] w-full max-w-[360px] items-center justify-center">
+            <div className="grid h-[112px] w-[86%] max-w-[300px] grid-cols-3 gap-1.5">
+              {Array.from({ length: 9 }, (_, i) => <div key={i} className="grid place-items-center rounded-lg bg-[#f5f6f8] text-[11px] text-[#9aa4b0]">-%</div>)}
+            </div>
+          </div>}
           {hasGaze && <div className="mx-auto my-4 flex h-[136px] w-full max-w-[360px] items-center justify-center">
           <div role="group" aria-label="시선 방향별 분포" onMouseLeave={() => setGazeIndex(null)} className="grid h-[112px] w-[86%] max-w-[300px] grid-cols-3 gap-1.5">
-            {REPORT.gaze.map((value, i) => (
+            {gaze.map((value, i) => (
               <AnimatedGazeCell key={i} index={i} value={value} main={mainGaze === i} active={gazeIndex === i} onActive={setGazeIndex} progress={gazeProgress} />
             ))}
           </div>
@@ -421,10 +435,23 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
           <p className="mt-auto pt-1 text-center text-[12px] leading-5 text-mute">{hasGaze ? '답변하는 동안 시선이 머문 곳을 표시했어요.' : '답변 영상을 분석할 수 없어 시선을 확인하지 못했어요.'}</p>
         </section>
       <section className={`${CARD_BOX} soft-gloss-card flex min-w-0 flex-col p-5`}>
-        <MetricHeading title="말버릇" value={hasSpeech ? `총 ${REPORT.fillers.reduce((total, filler) => total + filler.count, 0)}회` : '-'} />
+        <MetricHeading title="말버릇" value={hasSpeech ? `총 ${REPORT.fillers.reduce((total, filler) => total + filler.count, 0)}회` : '알 수 없음'} />
         <div className="mx-auto my-4 flex h-[136px] w-full max-w-[360px] flex-col justify-center">
+          {hasSpeech && REPORT.fillers.length === 0 && <div aria-hidden className="mx-auto grid size-[72px] translate-y-2 place-items-center">
+            <svg viewBox="0 0 72 72" fill="none" className="size-[64px]">
+              <path d="M13 36c0-13 7-19 18-19v8c-6 0-9 4-9 8h9v19H13ZM41 36c0-13 7-19 18-19v8c-6 0-9 4-9 8h9v19H41Z" fill="#dce9fa" />
+              <path d="M18 50h9M46 50h9" stroke="#9ab9e3" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </div>}
+          {!hasSpeech && <div aria-hidden className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] items-center gap-x-3 gap-y-5">
+            {[80, 58, 36].map(width => <div key={width} className="col-span-3 grid grid-cols-subgrid items-center">
+              <span className="text-[11px] text-[#9aa4b0]">-</span>
+              <span className="h-2 rounded-full bg-[#e9ecf0]" style={{ width: `${width}%` }} />
+              <span className="text-right text-[10px] text-[#9aa4b0]">-회</span>
+            </div>)}
+          </div>}
           {/* 단어 칸은 가장 긴 단어에 맞춰 모든 줄이 같은 위치에서 막대를 시작한다 */}
-          <div role="list" aria-label="표현별 말버릇 발생 횟수" className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] gap-x-3 gap-y-5">
+          {hasSpeech && REPORT.fillers.length > 0 && <div role="list" aria-label="표현별 말버릇 발생 횟수" className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] gap-x-3 gap-y-5">
             {REPORT.fillers.map(({ word, count }, index) => (
               <div key={word} role="listitem" className="group col-span-3 grid grid-cols-subgrid items-center">
                 <span className="text-[11px] text-sub">{word}</span>
@@ -434,9 +461,9 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
                 <span className="text-right text-[10px] text-mute tabular-nums">{count}회</span>
               </div>
             ))}
-          </div>
+          </div>}
         </div>
-        <p className="mt-auto pt-3 text-center text-[12px] leading-5 text-mute">{!hasSpeech ? '답변 음성을 분석할 수 없어 말버릇을 확인하지 못했어요.' : REPORT.fillers.length > 0 ? '나도 모르게 나온 말버릇을 모았어요.' : '군더더기 없이 깔끔하게 말했어요.'}</p>
+        <p className="mt-auto pt-3 text-center text-[12px] leading-5 text-mute">{!hasSpeech ? '답변 음성을 분석할 수 없어 말버릇을 확인하지 못했어요.' : REPORT.fillers.length > 0 ? '나도 모르게 나온 말버릇을 모았어요.' : '답변에서 말버릇이 발견되지 않았어요.'}</p>
       </section>
     </div>
   )
@@ -491,10 +518,9 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
         {answers.map(({ seq, question }, index) => (
           <li key={seq} className="relative">
             {selected === index && <motion.span aria-hidden initial={false} layoutId={reduceSelectionMotion ? undefined : 'video-report-question-highlight'} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }} className="pointer-events-none absolute inset-0 z-[1] rounded-lg bg-[#f4f6f9]" />}
-            <button type="button" disabled={!answered(index)} onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${!answered(index) ? 'cursor-default text-[#b0b8c1]' : selected === index ? 'text-[#191f28]' : 'text-[#6b7684] hover:bg-[#fafafa]'}`}>
+            <button type="button" disabled={!answered(index)} onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${!answered(index) ? 'cursor-default text-[#6b7684]' : selected === index ? 'font-medium text-[#191f28]' : 'text-[#414b57] hover:bg-[#fafafa]'}`}>
               <span className="shrink-0">Q{seq}.</span>
-              <span className="min-w-0 flex-1">{question}</span>
-              {!answered(index) && <span className="shrink-0 text-[10px]">답변하지 않았어요</span>}
+              <span className={`min-w-0 flex-1 ${!answered(index) ? 'line-through decoration-[#9aa4b0]' : ''}`}>{question}{!answered(index) && <span className="sr-only"> (등록된 답변이 없어요.)</span>}</span>
             </button>
           </li>
         ))}
@@ -512,7 +538,7 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
         <section aria-labelledby="suggestion-title" className="mt-6 border-t border-[#edf0f3] pt-5">
           <h4 id="suggestion-title" className="flex min-h-5 items-center gap-2 text-[13px] leading-5 font-semibold text-black">
             <svg viewBox="0 0 24 24" className="size-4 shrink-0 translate-y-[0.5px] text-[#414b57]" fill="currentColor" aria-hidden><path d="m16.6 3.4 4 4 1-1a2.83 2.83 0 0 0-4-4l-1 1ZM15.2 4.8 3.7 16.3a2 2 0 0 0-.5.9L2 22l4.8-1.2a2 2 0 0 0 .9-.5L19.2 8.8l-4-4Z" /></svg>
-            이렇게 답해 보세요
+            개선 방향
           </h4>
           <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.improvedAnswer ?? '답변 음성을 분석할 수 없어 피드백을 만들지 못했어요.'}</p>
         </section>
@@ -530,8 +556,8 @@ function OverallFeedback({ report: REPORT }: { report: VideoReport }) {
       <div role="meter" aria-label="면접 점수" aria-valuemin={0} aria-valuemax={100} aria-valuenow={REPORT.score} className="w-32 max-w-full sm:absolute sm:inset-4 sm:w-auto">
         <svg viewBox="0 0 144 144" className="block w-full sm:h-full" aria-hidden>
           <circle cx="72" cy="72" r="48" fill="none" stroke="#dce6f5" strokeWidth="24" />
-          <motion.circle cx="72" cy="72" r="48" transform="rotate(-90 72 72)" fill="none" stroke="#7da8e5" strokeWidth="24" strokeLinecap="round" strokeDasharray={Math.PI * 96} initial={reduceMotion ? false : { strokeDashoffset: Math.PI * 96 }} animate={{ strokeDashoffset: Math.PI * 96 * (1 - REPORT.score / 100) }} transition={{ duration: reduceMotion ? 0 : 1.2, ease: [0.22, 1, 0.36, 1] }} />
-          <text x="72" y="72" textAnchor="middle" dominantBaseline="central" className="fill-[#191f28] text-[15px] font-bold tabular-nums">{REPORT.score}</text>
+          <motion.circle cx="72" cy="72" r="48" transform="rotate(-90 72 72)" fill="none" stroke="#7da8e5" strokeOpacity={REPORT.score > 0 ? 1 : 0} strokeWidth="24" strokeLinecap="round" strokeDasharray={Math.PI * 96} initial={reduceMotion ? false : { strokeDashoffset: Math.PI * 96 }} animate={{ strokeDashoffset: REPORT.score >= 100 ? 0 : Math.max(36, Math.PI * 96 * (1 - REPORT.score / 100)) }} transition={{ duration: reduceMotion ? 0 : 1.2, ease: [0.22, 1, 0.36, 1] }} />
+          <text x="72" y="72" textAnchor="middle" dominantBaseline="central" className="fill-[#191f28] text-[20px] font-bold tabular-nums">{REPORT.score}</text>
         </svg>
       </div>
     </section>
