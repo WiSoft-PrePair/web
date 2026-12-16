@@ -1,5 +1,5 @@
 import { motion, useAnimationFrame, useMotionTemplate, useMotionValue, useReducedMotion, useScroll, useTransform } from 'motion/react'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import logoMark from '../assets/brand/logo-mark.webp'
 import { ThemeRoot } from '../components/AppShell'
@@ -8,17 +8,9 @@ import Header from '../components/Header'
 import RevealText from '../components/RevealText'
 import { useSmoothScroll } from '../components/useSmoothScroll'
 import { TextScreen, VideoScreen } from './landing/AppScreens'
-import { LaptopPeri } from './landing/LaptopPeri'
 
 // 크기·간격은 buttersoft.io 실측값 기준 (index.css의 --gutter, --section-space 참고)
 const EASE = [0.22, 1, 0.36, 1] as const
-
-// 단계별 섹션명 + 한 줄 소개
-const STEPS: { title: string; desc: string; mock: ReactNode }[] = [
-  { title: '직무 맞춤 질문', desc: '연습할 질문 유형을 고르면,\n내 직무에 맞는 면접 질문을 받아요.', mock: <LaptopPeri /> },
-  { title: '텍스트 면접', desc: '받은 질문에 글로 답하면,\n답변 요약과 짚어볼 문장, 보완 방향을 보여줘요.', mock: <TextScreen /> },
-  { title: '화상 면접', desc: '원하면 이력서를 올려 내 경험에 맞춘 질문으로,\n카메라 앞에서 말로 답하고 답하는 모습까지 피드백을 받아요.', mock: <VideoScreen /> },
-]
 
 const QUESTIONS = [
   '본인의 강점은 무엇인가요?',
@@ -145,44 +137,43 @@ function Statement() {
 }
 
 function HowItWorks() {
+  const reduce = useReducedMotion()
+
   return (
-    <section id="how" className="relative z-10 scroll-mt-20 bg-ink px-[var(--gutter)] py-[60px] xl:pt-[var(--section-space)] xl:pb-20">
-      <div className="flex items-end justify-between">
-        <h2 className="font-['Fredoka'] text-[28px] leading-[1.2] font-semibold tracking-[-0.01em] xl:text-[3vw]">HOW IT WORKS</h2>
-      </div>
+    <section id="how" className="relative z-10 scroll-mt-28 bg-ink px-[var(--gutter)] pt-[60px] pb-16 xl:pt-[var(--section-space)]">
+      <motion.h2
+        initial={{ opacity: 0, y: reduce ? 0 : 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.6 }}
+        transition={{ duration: reduce ? 0 : 0.9, ease: EASE }}
+        className="text-center font-['Fredoka'] text-[32px] leading-[1.2] font-semibold tracking-[-0.01em] md:text-[56px]"
+      >
+        HOW IT WORKS
+      </motion.h2>
       <div className="mt-12 space-y-20 xl:mt-[clamp(72px,6.25vw,120px)] xl:space-y-[120px]">
-        {STEPS.map((step, i) => (
-          <Step key={step.title} {...step} n={i + 1} reverse={i % 2 === 1} />
+        {[
+          { title: '텍스트 면접', desc: '받은 질문에 글로 답하면,\n답변 요약과 잘한 점, 보완할 점을 확인할 수 있어요.', Screen: TextScreen },
+          { title: '화상 면접', desc: '카메라 앞에서 실전처럼 답하고,\n내 답변과 전달력에 대한 피드백을 확인해요.', Screen: VideoScreen },
+        ].map(({ title, desc, Screen }, index) => (
+          <div key={title} className={`flex flex-col gap-8 lg:items-stretch lg:gap-[3%] ${index === 1 ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
+            <motion.div
+              initial={{ opacity: 0, y: reduce ? 0 : 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-10%' }}
+              transition={{ duration: reduce ? 0 : 0.9, ease: EASE }}
+              className="order-2 w-full lg:order-none lg:w-[54%]"
+            >
+              <Screen />
+            </motion.div>
+            <div className={`flex flex-col justify-center lg:w-[40%] ${index === 1 ? 'lg:items-end lg:text-right' : ''}`}>
+              <p className="text-[14px] font-bold text-toss tabular-nums xl:text-[15px]">{String(index + 1).padStart(2, '0')}</p>
+              <h3 className="mt-1.5 text-[22px] leading-[1.35] font-bold tracking-[-0.02em] xl:text-[30px]">{title}</h3>
+              <p className="mt-2.5 max-w-[420px] text-[15px] leading-[1.65] whitespace-pre-line text-balance break-keep text-mute xl:text-[17px]">{desc}</p>
+            </div>
+          </div>
         ))}
       </div>
     </section>
-  )
-}
-
-function Step({ title, desc, mock, n, reverse }: (typeof STEPS)[number] & { n: number; reverse: boolean }) {
-  // 박스와 텍스트의 아랫선이 항상 맞도록 박스만 따로 움직이는 패럴랙스는 두지 않는다
-  return (
-    <div className={`flex flex-col gap-10 lg:items-stretch lg:justify-start lg:gap-[3%] ${reverse ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
-      <motion.div
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        viewport={{ once: true, margin: '-10%' }}
-        transition={{ duration: 1, ease: EASE }}
-        // 01(직접 체험)은 좁은 화면에서 제목·설명을 먼저 읽고 바로 아래에서 해 보도록 순서를 뒤로
-        className={`w-full max-w-[640px] lg:w-[54%] lg:max-w-none ${n === 1 ? 'order-2 lg:order-none' : ''}`}
-      >
-        {mock}
-      </motion.div>
-      <div className={`flex flex-col lg:w-[40%] ${reverse ? 'lg:items-end lg:text-right' : ''}`}>
-        {/* 번호 · 제목 · 설명을 이미지 옆 세로 가운데에. 번호는 제목에 붙여 한 묶음, 설명은 두 줄 안팎 */}
-        <div className="lg:my-auto">
-          {/* 둥근 "0"이 제목의 "직"보다 바깥으로 나와 보여 1px 안쪽으로 (눈으로 맞춤) */}
-          <p className="translate-x-px text-[14px] font-bold text-toss tabular-nums xl:text-[15px]">{String(n).padStart(2, '0')}</p>
-          <h3 className="mt-1.5 text-[22px] leading-[1.35] font-bold tracking-[-0.02em] xl:text-[30px]">{title}</h3>
-          <p className="mt-2.5 max-w-[420px] text-[15px] leading-[1.65] whitespace-pre-line text-balance break-keep text-mute xl:text-[17px]">{desc}</p>
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -233,7 +224,7 @@ function Slogan() {
         ref={mid}
         aria-hidden
         style={reduce ? undefined : { width, opacity: fold }}
-        className="inline-block overflow-hidden text-[#c9d0d8]"
+        className="inline-block overflow-hidden text-[#e0e4e9]"
       >
         <span className="inline-block whitespace-pre">PARE WITH YOUR </span>
       </motion.span>
