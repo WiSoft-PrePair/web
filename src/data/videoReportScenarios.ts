@@ -6,7 +6,7 @@ import type { VideoReport, VideoSessionItem } from '../lib/videoApi'
 const pacePoints = (average: number, count: number, swing: number) =>
   Array.from({ length: count }, (_, i) => Math.round(average + swing * Math.sin(i / 3) + (swing / 3) * Math.cos(i * 1.7)))
 
-const answer = (seq: number, question: string, transcript: string | null, improvedAnswer: string | null) => ({ seq, question, transcript, improvedAnswer })
+const answer = (seq: number, question: string, transcript: string | null, improvedAnswer: string | null, status: VideoReport['answers'][number]['status'] = 'DONE') => ({ status, seq, question, transcript, improvedAnswer })
 
 const QUESTIONS = [
   '간단하게 자기소개 부탁드립니다.',
@@ -20,7 +20,7 @@ const fullAnswers = QUESTIONS.map((question, i) => answer(i + 1, question, `${i 
 
 /** 서버처럼 세트 질문을 모두 채운다. 답하지 않은 질문은 transcript·improvedAnswer가 null */
 const withUnanswered = (answered: ReturnType<typeof answer>[]) =>
-  QUESTIONS.map((question, i) => answered.find(item => item.seq === i + 1) ?? answer(i + 1, question, null, null))
+  QUESTIONS.map((question, i) => answered.find(item => item.seq === i + 1) ?? answer(i + 1, question, null, null, null))
 
 /** 시선만 바꿔 볼 때 쓰는 기본 리포트 */
 const SCENARIOS_BASE: VideoReport = {
@@ -63,14 +63,14 @@ const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
     },
   },
   {
-    item: { id: 'mock-calm-one', setNo: 3, question: '차분 + 답변 1개 + 말버릇 0', assignedDate: '2026-12-12', reportStatus: 'DONE' },
+    item: { id: 'mock-calm-one', setNo: 3, question: '분석 완료 1개 + 분석 실패 1개 + 미제출 3개', assignedDate: '2026-12-12', reportStatus: 'DONE' },
     report: {
       score: 70, duration: 80,
       pace: { average: 262, points: pacePoints(262, 12, 15), answerStarts: [{ seq: 1, start: 0 }] },
       gaze: [0, 0, 0, 0, 100, 0, 0, 0, 0],
       fillers: [],
-      summary: '첫 질문만 답하고 면접을 마쳤어요.',
-      answers: withUnanswered([fullAnswers[0]]),
+      summary: '두 번째 답변은 분석에 실패해 첫 번째 답변만 평가했어요.',
+      answers: withUnanswered([fullAnswers[0], answer(2, QUESTIONS[1], null, null, 'FAILED')]),
     },
   },
   {

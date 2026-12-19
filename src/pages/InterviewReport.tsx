@@ -1,3 +1,4 @@
+import { selectReportAnswer } from '../lib/reportAnswer'
 // 화상 면접 결과(리포트) 화면. 왼쪽 사이드바(지난 화상 면접 목록, 목록 API) + 오른쪽 리포트(리포트 API).
 // 종합평가 → 전달력 평가(영상·음성 분석) → 질의응답 평가(답변 전반).
 // 답변 영상 재생은 아직 연결 전이다.
@@ -608,13 +609,11 @@ function MetricHeading({ title, value }: { title: string; value: ReactNode }) {
   )
 }
 
-/** 질문별 내 답변(STT 스크립트) · 개선 답변. 세트 질문이 모두 오고, 답하지 않은 질문(transcript null)은 보여 주기만 하고 고를 수 없다. */
+/** 분석이 완료된 질문만 답변과 개선 방향을 볼 수 있다. */
 function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['answers']; selectionKey: string }) {
-  const answered = (index: number) => answers[index]?.transcript != null
-  const [selected, setSelected] = useState(() => {
-    const saved = Number(readReportSelection(selectionKey))
-    return Number.isInteger(saved) && answered(saved) ? saved : Math.max(0, answers.findIndex(answer => answer.transcript != null))
-  })
+  const [selected, setSelected] = useState(() =>
+    selectReportAnswer(answers, Number(readReportSelection(selectionKey))),
+  )
   const reduceSelectionMotion = useReducedMotion()
   const active = answers[selected]
   return (
@@ -625,19 +624,20 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
       </div>
       <div className="min-w-0 border-t border-[#f0f1f4] bg-white p-2 md:border-t-0">
         <ol aria-label="면접 질문 선택" className="space-y-1">
-        {answers.map(({ seq, question }, index) => (
+        {answers.map(({ seq, question, status }, index) => (
           <li key={seq} className="relative">
             {selected === index && <motion.span aria-hidden initial={false} layoutId={reduceSelectionMotion ? undefined : 'video-report-question-highlight'} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }} className="pointer-events-none absolute inset-0 z-[1] rounded-lg bg-[#f4f6f9]" />}
-            <button type="button" disabled={!answered(index)} onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${!answered(index) ? 'cursor-default text-[#6b7684]' : selected === index ? 'font-medium text-[#191f28]' : 'text-[#414b57] hover:bg-[#fafafa]'}`}>
+            <button type="button" disabled={status !== 'DONE'} onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${status !== 'DONE' ? 'cursor-default text-[#6b7684]' : selected === index ? 'font-medium text-[#191f28]' : 'text-[#414b57] hover:bg-[#fafafa]'}`}>
               <span className="shrink-0">Q{seq}.</span>
-              <span className={`min-w-0 flex-1 ${!answered(index) ? 'line-through decoration-[#9aa4b0]' : ''}`}>{question}{!answered(index) && <span className="sr-only"> (등록된 답변이 없어요.)</span>}</span>
+              <span className={`min-w-0 flex-1 ${status === null ? 'line-through decoration-[#9aa4b0]' : ''}`}>{question}{status === null && <span className="sr-only"> (미제출)</span>}</span>
+              {status === 'FAILED' && <span className="shrink-0 font-medium text-orange-800">분석 실패</span>}
             </button>
           </li>
         ))}
         </ol>
       </div>
       </div>
-      <section id="answer-evaluation-detail" aria-label={`Q${active.seq} 답변과 개선 예시`} className="min-w-0 border-t border-[#f0f1f4] bg-white p-5 sm:p-6">
+      {active && <section id="answer-evaluation-detail" aria-label={`Q${active.seq} 답변과 개선 예시`} className="min-w-0 border-t border-[#f0f1f4] bg-white p-5 sm:p-6">
           <section aria-labelledby="transcript-title" className="min-w-0">
             <h4 id="transcript-title" className="flex min-h-5 items-center gap-2 text-[13px] leading-5 font-semibold text-black">
               <svg viewBox="0 0 24 24" className="size-4 shrink-0 translate-y-[0.5px] text-[#414b57]" fill="currentColor" aria-hidden><path d="M6 3a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4h1v3a1 1 0 0 0 1.6.8L13.67 18H18a4 4 0 0 0 4-4V7a4 4 0 0 0-4-4H6Z" /></svg>
@@ -652,7 +652,7 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
           </h4>
           <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.improvedAnswer ?? '답변 음성을 분석할 수 없어 피드백을 만들지 못했어요.'}</p>
         </section>
-      </section>
+      </section>}
     </div>
   )
 }
