@@ -399,10 +399,11 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
   const maxGaze = Math.max(0, ...gaze)
   const mainGaze = gaze[4] === maxGaze ? 4 : gaze.indexOf(maxGaze)
   const mainGazeLabel = GAZE_DIRECTIONS[mainGaze]
-  const maxHabitCount = Math.max(1, ...REPORT.fillers.map(filler => filler.count))
   // 말이 없던 면접은 말 속도 점이 없다. 그래프 계산이 깨지지 않게 빈 값으로 두고 안내 문구를 보여 준다.
   const hasPace = !!REPORT.pace && REPORT.pace.points.length > 1 && REPORT.pace.points.every(value => Number.isFinite(value) && value >= 0)
   const hasSpeech = REPORT.duration > 0
+  const fillers = hasSpeech ? REPORT.fillers : null
+  const maxHabitCount = Math.max(1, ...(fillers ?? []).map(filler => filler.count))
   const hasGaze = gaze.some(value => value > 0)
   const samples = hasPace && REPORT.pace ? REPORT.pace.points : [0, 0]
   const answerStarts = hasPace && REPORT.pace ? REPORT.pace.answerStarts.map(answer => answer.start) : [0]
@@ -546,15 +547,15 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
           <p className="mt-auto pt-1 text-center text-[12px] leading-5 text-mute">{hasGaze ? '답변하는 동안 시선이 머문 곳을 표시했어요.' : '답변 영상을 분석할 수 없어 시선을 확인하지 못했어요.'}</p>
         </section>
       <section className={`${CARD_BOX} soft-gloss-card flex min-w-0 flex-col p-5`}>
-        <MetricHeading title="말버릇" value={hasSpeech ? `총 ${REPORT.fillers.reduce((total, filler) => total + filler.count, 0)}회` : '알 수 없음'} />
+        <MetricHeading title="말버릇" value={fillers ? `총 ${fillers.reduce((total, filler) => total + filler.count, 0)}회` : '알 수 없음'} />
         <div className="mx-auto my-4 flex h-[136px] w-full max-w-[360px] flex-col justify-center">
-          {hasSpeech && REPORT.fillers.length === 0 && <div aria-hidden className="mx-auto grid size-[72px] translate-y-2 place-items-center">
+          {fillers?.length === 0 && <div aria-hidden className="mx-auto grid size-[72px] translate-y-2 place-items-center">
             <svg viewBox="0 0 72 72" fill="none" className="size-[64px]">
               <path d="M13 36c0-13 7-19 18-19v8c-6 0-9 4-9 8h9v19H13ZM41 36c0-13 7-19 18-19v8c-6 0-9 4-9 8h9v19H41Z" fill="#dce9fa" />
               <path d="M18 50h9M46 50h9" stroke="#9ab9e3" strokeWidth="2" strokeLinecap="round" />
             </svg>
           </div>}
-          {!hasSpeech && <div aria-hidden className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] items-center gap-x-3 gap-y-5">
+          {!fillers && <div aria-hidden className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] items-center gap-x-3 gap-y-5">
             {[80, 58, 36].map(width => <div key={width} className="col-span-3 grid grid-cols-subgrid items-center">
               <span className="text-[11px] text-[#9aa4b0]">-</span>
               <span className="h-2 rounded-full bg-[#e9ecf0]" style={{ width: `${width}%` }} />
@@ -562,8 +563,8 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
             </div>)}
           </div>}
           {/* 단어 칸은 가장 긴 단어에 맞춰 모든 줄이 같은 위치에서 막대를 시작한다 */}
-          {hasSpeech && REPORT.fillers.length > 0 && <div role="list" aria-label="표현별 말버릇 발생 횟수" className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] gap-x-3 gap-y-5">
-            {REPORT.fillers.map(({ word, count }, index) => (
+          {fillers && fillers.length > 0 && <div role="list" aria-label="표현별 말버릇 발생 횟수" className="translate-y-1.5 grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)_24px] gap-x-3 gap-y-5">
+            {fillers.map(({ word, count }, index) => (
               <div key={word} role="listitem" className="group col-span-3 grid grid-cols-subgrid items-center">
                 <span className="text-[11px] text-sub">{word}</span>
                 <span className="h-2 overflow-hidden rounded-full bg-[#f0f2f5]">
@@ -574,7 +575,12 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
             ))}
           </div>}
         </div>
-        <p className="mt-auto pt-3 text-center text-[12px] leading-5 text-mute">{!hasSpeech ? '답변 음성을 분석할 수 없어 말버릇을 확인하지 못했어요.' : REPORT.fillers.length > 0 ? '나도 모르게 나온 말버릇을 모았어요.' : '답변에서 말버릇이 발견되지 않았어요.'}</p>
+        <p className="mt-auto pt-3 text-center text-[12px] leading-5 text-mute">
+          {!hasSpeech ? '답변 음성을 분석할 수 없어 말버릇을 확인하지 못했어요.'
+            : !fillers ? '말버릇 분석 결과를 확인할 수 없어요.'
+            : fillers.length > 0 ? '나도 모르게 나온 말버릇을 모았어요.'
+            : '답변에서 말버릇이 발견되지 않았어요.'}
+        </p>
       </section>
     </div>
   )

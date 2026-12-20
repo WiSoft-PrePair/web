@@ -50,8 +50,8 @@ export type VideoReport = {
   score: number
   duration: number
   pace: { average: number; points: number[]; answerStarts: { seq: number; start: number }[] } | null
-  gaze: number[]
-  fillers: { word: string; count: number }[]
+  gaze: number[] | null
+  fillers: { word: string; count: number }[] | null
   summary: string
   /** 세트 질문 전체. 미제출은 status가 null */
   answers: { seq: number; question: string; status: ReportAnswerStatus; transcript: string | null; improvedAnswer: string | null }[]
@@ -61,7 +61,7 @@ type ReportRaw = {
   score: number
   duration: number | null
   pace: { average: number; points: number[]; answer_starts: { seq: number; start: number }[] } | null
-  gaze: number[]
+  gaze: number[] | null
   fillers: { word: string; count: number }[] | null
   summary: string
   answers: { seq: number; question: string; status?: ReportAnswerStatus; transcript: string | null; improved_answer: string | null }[]
@@ -75,7 +75,7 @@ export async function fetchVideoReport(sessionId: string): Promise<VideoReport> 
     duration: r.duration ?? 0,
     pace: r.pace && { average: r.pace.average, points: r.pace.points, answerStarts: r.pace.answer_starts },
     gaze: r.gaze,
-    fillers: r.fillers ?? [],
+    fillers: r.fillers,
     summary: r.summary,
     answers: r.answers.map((a) => ({ seq: a.seq, question: a.question, status: reportAnswerStatus(a), transcript: a.transcript, improvedAnswer: a.improved_answer })),
   }
