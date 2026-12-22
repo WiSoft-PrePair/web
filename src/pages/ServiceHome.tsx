@@ -5,6 +5,8 @@ import { ServiceHero } from '../components/ServiceHero'
 import { daysLeft, type JobPost, openPosts } from '../data/jobs'
 
 const EASE = [0.22, 1, 0.36, 1] as const
+// 채용 공고 섹션은 재개할 때까지 메인에서 숨긴다.
+const SHOW_JOB_POSTS = false
 
 /**
  * 서비스 홈: 소개 문구 → 개발자 공고.
@@ -26,18 +28,18 @@ export default function ServiceHome() {
     <ThemeRoot className="min-h-svh text-soft [--side:var(--gutter)] lg:[--side:clamp(40px,6.25vw,120px)]">
       <AppHeader layout="inset" />
       <Panel className="app-panel-main">
-      <main className="pb-16">
+      <main>
         <ServiceHero />
         <div className="mx-auto max-w-[1120px] px-5 sm:px-8 lg:px-12">
-        {posts.length > 0 && (
+        {SHOW_JOB_POSTS && posts.length > 0 && (
           <section aria-label="개발자 공고" className="mt-10 md:mt-12">
             {/* 가운데 큰 제목: 작은 윗줄(파랑, 굵게) + 두 줄 크고 굵은 제목. 윗줄 ↔ 제목 간격을 제목 두 줄 사이 간격과 눈으로 같게 */}
             <div className="text-center">
               {/* 히어로 제목처럼 윗줄 → 제목 1줄 → 2줄이 차례로 올라온다. 이 구역은 스크롤해 보일 때 시작 */}
-              <Line i={0} view as="p" className="text-[13px] font-extrabold tracking-[-0.01em] text-[#3182F6] md:text-[14px]">
+              <Line i={0} view as="p" className="text-[12px] font-extrabold tracking-[-0.01em] text-[#3182F6] lg:text-[14px]">
                 목표 기업이 정해졌다면
               </Line>
-              <h2 className="text-[23px] leading-[1.35] font-extrabold tracking-[-0.03em] text-[#191F28] md:text-[30px]">
+              <h2 className="text-[22px] leading-[1.35] font-extrabold tracking-[-0.03em] text-[#191F28] sm:text-[clamp(22px,2.1vw,30px)]">
                 <Line i={1} view>
                   실제 공고를 보며
                 </Line>
