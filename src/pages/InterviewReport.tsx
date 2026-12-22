@@ -14,7 +14,6 @@ import { interviewSets } from '../data/interviewSets'
 import { ApiError, useMember } from '../lib/api'
 import { fetchVideoReport, fetchVideoSessions, type VideoReport, type VideoSessionItem } from '../lib/videoApi'
 import { confirmClose, forgetClose, readPendingCloses, type PendingClose } from '../lib/pendingVideoClose'
-import { mockCloseFailure, mockReport, mockSessions } from '../mocks/videoReport'
 
 const setName = (setNo: number) => interviewSets.find(set => set.setNo === setNo)?.name ?? `${setNo}세트`
 /** 목록 날짜: 12.14 (월) */
@@ -40,36 +39,12 @@ function rememberReportSelection(key: string, value: string) {
 }
 
 export default function InterviewReport() {
-  const { search, key } = useLocation()
+  const { key } = useLocation()
   const member = useMember()
-  if (import.meta.env.DEV && new URLSearchParams(search).has('mock')) return <MockReport />
   return <ReportPage key={`${member?.memberId}:${key}`} />
 }
 
-function MockReport() {
-  const navigate = useNavigate()
-  const { search } = useLocation()
-  const [retrying, setRetrying] = useState(false)
-  useEffect(() => {
-    if (!retrying) return
-    const timer = window.setTimeout(() => {
-      setRetrying(false)
-      navigate('?mock', { replace: true, state: { mockId: 'mock-pending' } })
-    }, 900)
-    return () => window.clearTimeout(timer)
-  }, [retrying, navigate])
-  const preview = new URLSearchParams(search).get('mock') === 'close-failed'
-  return <ReportPage mock key={search} showFailure={preview} closeFailure={{
-    ...mockCloseFailure, retrying, answerState: 'saved', onRetry: () => {
-      if (!preview) navigate('?mock=close-failed', { replace: true })
-      setRetrying(true)
-    },
-  }} />
-}
-
-export function ReportPage({ initialClose, closeFailure, showFailure = true, mock = false }: { initialClose?: PendingClose; closeFailure?: CloseFailure; showFailure?: boolean; mock?: boolean }) {
-  const loadSessions = mock ? mockSessions : fetchVideoSessions
-  const loadReport = mock ? mockReport : fetchVideoReport
+export function ReportPage({ initialClose }: { initialClose?: PendingClose }) {
   const member = useMember()
   const selectionKey = `prepair:video-report:${member?.memberId ?? 'guest'}`
   const reduceMotion = useReducedMotion()
@@ -79,17 +54,17 @@ export function ReportPage({ initialClose, closeFailure, showFailure = true, moc
   const [sessions, setSessions] = useState<VideoSessionItem[] | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   useEffect(() => {
-    loadSessions().then(setSessions, error => setListError(error instanceof ApiError ? error.message : '면접 목록을 불러오지 못했어요.'))
-  }, [loadSessions])
+    fetchVideoSessions().then(setSessions, error => setListError(error instanceof ApiError ? error.message : '면접 목록을 불러오지 못했어요.'))
+  }, [])
   // 분석 중인 면접이 끝나면 목록에서 바로 완료로 바뀌도록 주기적으로 다시 받는다.
   const analyzing = sessions?.some(isAnalyzing) ?? false
   useEffect(() => {
-    if (!analyzing || mock) return
+    if (!analyzing) return
     const timer = setInterval(() => { fetchVideoSessions().then(setSessions).catch(() => {}) }, LIST_REFRESH_MS)
     return () => clearInterval(timer)
-  }, [analyzing, mock])
+  }, [analyzing])
   const navigate = useNavigate()
-  const memberId = mock ? undefined : member?.memberId
+  const memberId = member?.memberId
   const [pending, setPending] = useState(() => {
     const stored = memberId ? readPendingCloses(memberId) : []
     return initialClose ? [initialClose, ...stored.filter(item => item.id !== initialClose.id)] : stored
@@ -123,7 +98,7 @@ export function ReportPage({ initialClose, closeFailure, showFailure = true, moc
       setRetryId(null)
     }
   }
-  const failures: CloseFailure[] = closeFailure ? [closeFailure] : pending
+  const failures: CloseFailure[] = pending
     .filter(item => !sessions?.some(s => s.id === item.id))
     .map(item => ({
       ...item, question: '면접 종료 재시도', retrying: retryId === item.id,
@@ -137,14 +112,12 @@ export function ReportPage({ initialClose, closeFailure, showFailure = true, moc
   const visibleSessions = items.filter(item => tag === '전체' || item.set === tag)
   const tagCounts = Object.fromEntries(items.map(item => [item.set, items.filter(other => other.set === item.set).length]))
   // 면접을 막 끝내고 왔으면(state.closed) 지난 선택 대신 목록 첫 항목(방금 끝낸 면접)을 연다.
-  const state = useLocation().state as { closed?: boolean; sessionId?: string; mockId?: string } | null
+  const state = useLocation().state as { closed?: boolean; sessionId?: string } | null
   const [activeId, setActiveId] = useState(() => {
     if (initialClose) return initialClose.id
-    if (closeFailure && showFailure) return closeFailure.id
-    if (mock && state?.mockId) return state.mockId
     return state?.closed ? state.sessionId ?? null : readReportSelection(selectionKey)
   })
-  const session = items.find(item => item.id === activeId) ?? (mock ? items.find(item => item.reportStatus !== 'CLOSE_FAILED') : items[0])
+  const session = items.find(item => item.id === activeId) ?? items[0]
   // 고른 면접의 리포트. 완성(DONE)된 면접만 부르고, 선택이 바뀌면 이전 요청의 응답은 버린다.
   const [loaded, setLoaded] = useState<{ id: string; report?: VideoReport; error?: string } | null>(null)
   const sessionId = session?.id
@@ -152,12 +125,12 @@ export function ReportPage({ initialClose, closeFailure, showFailure = true, moc
   useEffect(() => {
     if (!sessionId || !reportReady) return
     const request = new AbortController()
-    loadReport(sessionId).then(
+    fetchVideoReport(sessionId).then(
       report => { if (!request.signal.aborted) setLoaded({ id: sessionId, report }) },
       error => { if (!request.signal.aborted) setLoaded({ id: sessionId, error: error instanceof ApiError ? error.message : '리포트를 불러오지 못했어요.' }) },
     )
     return () => request.abort()
-  }, [sessionId, reportReady, loadReport])
+  }, [sessionId, reportReady])
   const current = loaded?.id === sessionId ? loaded : null
   const report = current?.report
   const nickname = member?.nickname?.trim()
@@ -213,7 +186,7 @@ export function ReportPage({ initialClose, closeFailure, showFailure = true, moc
                       type="button"
                       onClick={() => {
                         setActiveId(s.id)
-                        if (!mock) rememberReportSelection(selectionKey, s.id)
+                        rememberReportSelection(selectionKey, s.id)
                       }}
                       aria-current={on ? 'page' : undefined}
                       title={title}

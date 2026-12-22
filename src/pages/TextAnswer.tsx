@@ -1,13 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { useSpeechInput } from '../components/useSpeechInput'
 import { ApiError } from '../lib/api'
 import { answerAttemptsReducer, createAnswerAttempts, PENDING_ATTEMPT } from '../lib/answerAttempts'
 import { parsePartialJson } from '../lib/partialJson'
 import { type Answer, fetchAnswers, fetchQuestion, type Highlight, type QuestionDetail, submitAnswer } from '../lib/questionApi'
 import { type Parts, size, slice, useTyped } from '../lib/useTyped'
-import { MOCK_FEEDBACK, MOCK_QUESTION } from '../mocks/textAnswer'
 import { useAnswerOutlet } from './AnswerList'
 
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -15,8 +14,6 @@ const EASE = [0.22, 1, 0.36, 1] as const
 /** 질문과 최신 답변 피드백을 넓은 리포트 형태로 보여 준다. */
 export default function TextAnswer() {
   const { id = '' } = useParams()
-  const [searchParams] = useSearchParams()
-  const mockState = import.meta.env.DEV && id === 'mock' ? searchParams.get('state') : null
   // 마지막으로 불러온 질문. undefined = 아직 없음(처음), null = 없거나 실패 → 목록으로
   // 다른 질문으로 옮기는 동안에도 비우지 않고 그대로 둔다 (빈 화면 · 뼈대 깜빡임 없이 이어지게)
   const [data, setData] = useState<{ record: QuestionDetail; answers: Answer[]; answersError: boolean } | null>()
@@ -24,7 +21,6 @@ export default function TextAnswer() {
   const [loading, setLoading] = useState(false)
   const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (id === 'mock') return
     let alive = true // 빠르게 다른 질문으로 옮기면 늦게 온 이전 질문 응답은 버린다
     setLoading(true)
     setSlow(false)
@@ -46,24 +42,6 @@ export default function TextAnswer() {
       window.clearTimeout(late)
     }
   }, [id])
-  if (mockState === 'empty' || mockState === 'error') {
-    return mockState === 'empty'
-      ? <AnswerDoc record={MOCK_QUESTION} initial={[]} preview />
-      : <AnswerLoadError />
-  }
-  if (id === 'mock') return (
-    <div>
-      <header className="px-1 pt-4 pb-5">
-        <h1 className="text-[16px] leading-[1.55] font-semibold text-paper sm:text-[18px]">{MOCK_QUESTION.question}</h1>
-        <div className="mt-3 flex items-center gap-3 text-[12px] leading-5 text-mute">
-          <span className="rounded-[7px] border border-[#edf0f5] bg-[linear-gradient(115deg,#edf5ff_0%,#f2efff_100%)] px-2 py-0.5 text-[11px] font-medium text-[#3182f6]">{MOCK_QUESTION.tag}</span>
-          <span>{MOCK_QUESTION.date}</span>
-          <span>Mock</span>
-        </div>
-      </header>
-      <MarkedFeedback {...MOCK_FEEDBACK} />
-    </div>
-  )
   if (data === null) return <Navigate to="/app/answer" replace />
   // 빠른 최초 응답은 뼈대를 끼우지 않는다. 0.3초 이상 걸릴 때만 표시한다.
   if (!data) return slow ? <AnswerSkeleton /> : <div aria-busy="true" aria-label="질문을 불러오는 중" className="min-h-[60svh]" />
@@ -117,7 +95,7 @@ function AnswerSkeleton() {
   </div>
 }
 
-function AnswerDoc({ record, initial, preview = false }: { record: QuestionDetail; initial: Answer[]; preview?: boolean }) {
+function AnswerDoc({ record, initial }: { record: QuestionDetail; initial: Answer[] }) {
   const { refresh } = useAnswerOutlet()
   // 저장된 답변과 생성 중인 답변을 한 차수 선택 상태로 관리한다.
   const [{ attempts, pending, selectedId }, dispatchAttempts] = useReducer(answerAttemptsReducer, initial, createAnswerAttempts)
@@ -169,7 +147,7 @@ function AnswerDoc({ record, initial, preview = false }: { record: QuestionDetai
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     const text = draft.trim()
-    if (preview || !text || pending) return
+    if (!text || pending) return
     dispatchAttempts({ type: 'submit', text })
     setOpen(false)
     setDraft('')
