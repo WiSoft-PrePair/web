@@ -52,6 +52,28 @@ const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
     },
   },
   {
+    item: { id: 'mock-silent-middle', setNo: 1, question: '일부 무음: 4번 답변', assignedDate: '2026-12-14', reportStatus: 'DONE' },
+    report: {
+      score: 65, duration: 159,
+      pace: { average: 285, points: pacePoints(285, 33, 60), answerStarts: [0, 37, 112, 134, 134].map((start, i) => ({ seq: i + 1, start })) },
+      gaze: [2, 5, 1, 6, 72, 4, 3, 5, 2],
+      fillers: [{ word: '어', count: 16 }, { word: '좀', count: 2 }],
+      summary: '네 번째 답변에서 말소리가 들리지 않았어요.',
+      answers: fullAnswers.map(item => [4].includes(item.seq) ? { ...item, transcript: '', improvedAnswer: null } : item),
+    },
+  },
+  {
+    item: { id: 'mock-silent-edges', setNo: 1, question: '일부 무음: 처음·끝과 이어진 답변(1·4·5번)', assignedDate: '2026-12-14', reportStatus: 'DONE' },
+    report: {
+      score: 65, duration: 159,
+      pace: { average: 285, points: pacePoints(285, 33, 60), answerStarts: [0, 0, 60, 159, 159].map((start, i) => ({ seq: i + 1, start })) },
+      gaze: [2, 5, 1, 6, 72, 4, 3, 5, 2],
+      fillers: [{ word: '어', count: 16 }, { word: '좀', count: 2 }],
+      summary: '첫 번째와 마지막 두 답변에서 말소리가 들리지 않았어요.',
+      answers: fullAnswers.map(item => [1, 4, 5].includes(item.seq) ? { ...item, transcript: '', improvedAnswer: null } : item),
+    },
+  },
+  {
     item: { id: 'mock-fast', setNo: 2, question: '빠른 말 + 아래 시선 + 말버릇 많음', assignedDate: '2026-12-13', reportStatus: 'DONE' },
     report: {
       score: 58, duration: 300,

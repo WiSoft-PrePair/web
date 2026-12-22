@@ -288,7 +288,10 @@ const STATE_BOX = `${STATE_BASE} pt-14 pb-10`
 const SECTION_TITLE = 'px-1 text-[18px] leading-7 font-bold tracking-[-0.02em] text-paper'
 
 // 말 속도 판정 기준(음절/분). 20~30대 자유 발화 연구의 평균±표준편차와 청자 평가 실험의 경계를 근거로 정했다.
-const timeLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+// 말 속도 그래프의 무음 칸 너비와, 그 안에서 바닥까지 내려가고 올라오는 너비(viewBox 320 기준).
+const SILENT_WIDTH = 48
+const SILENT_SLOPE = 13
 const HABIT_GRADIENTS = [
   'linear-gradient(90deg, #9abbe9, #7da8e5)',
   'linear-gradient(90deg, #b0bde7, #99abe0)',
@@ -406,14 +409,60 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
   const maxHabitCount = Math.max(1, ...(fillers ?? []).map(filler => filler.count))
   const hasGaze = gaze.some(value => value > 0)
   const samples = hasPace && REPORT.pace ? REPORT.pace.points : [0, 0]
-  const answerStarts = hasPace && REPORT.pace ? REPORT.pace.answerStarts.map(answer => answer.start) : [0]
+  const answerStarts = hasPace && REPORT.pace ? REPORT.pace.answerStarts : [{ seq: 1, start: 0 }]
   const duration = REPORT.duration || 1
   // 값 범위에 맞춰 세로 위치를 정하고, 그래프 높이를 거의 다 쓰도록 위아래 여백을 줄인다.
   const minSample = Math.min(...samples), maxSample = Math.max(...samples)
-  const points = samples.map((value, i) => ({ x: 12 + i * 296 / (samples.length - 1), y: 144 - (value - minSample) / (maxSample - minSample || 1) * 124 }))
-  // 면접 전체를 같은 간격으로 나눈 그래프 위에, 답변이 시작한 시각마다 경계선을 긋는다.
-  const toX = (seconds: number) => 12 + seconds / duration * 296
-  const answerDividers = answerStarts.slice(1).map(toX)
+  // 01. 답변 구간 | 서버는 무음 답변 길이를 0초로 보내서, 무음은 고정 너비로 두고 남은 너비를 말한 시간만큼 나눈다
+  const silentSeqs = new Set(REPORT.answers.filter(answer => !answer.transcript).map(answer => answer.seq))
+  const silentCount = answerStarts.filter(answer => silentSeqs.has(answer.seq)).length
+  const secondWidth = (296 - SILENT_WIDTH * silentCount) / duration
+  const answerCells = answerStarts.map(({ seq, start }, i) => {
+    const silent = silentSeqs.has(seq)
+    const silentBefore = answerStarts.slice(0, i).filter(answer => silentSeqs.has(answer.seq)).length
+    const left = 12 + start * secondWidth + SILENT_WIDTH * silentBefore
+    const width = silent ? SILENT_WIDTH : ((answerStarts[i + 1]?.start ?? duration) - start) * secondWidth
+    return { seq, start, silent, left, right: left + width }
+  })
+  // 02. 무음 구간 | 이어진 무음 답변은 바닥 선 하나로 합친다
+  const silences = answerCells.filter(cell => cell.silent).reduce<{ start: number; left: number; right: number }[]>((merged, { start, left, right }) => {
+    const last = merged[merged.length - 1]
+    if (last && left - last.right < 1) last.right = right
+    else merged.push({ start, left, right })
+    return merged
+  }, [])
+  // 03. 세로 위치 | 바닥은 무음 자리로 비워 두어, 느리게 말한 곳과 말이 없던 곳을 구분한다
+  const lowestY = silentCount > 0 ? 122 : 144
+  const toY = (value: number) => lowestY - (value - minSample) / (maxSample - minSample || 1) * (lowestY - 20)
+  const sampleSeconds = duration / (samples.length - 1)
+  const sampleAt = (seconds: number) => {
+    const position = seconds / sampleSeconds
+    const i = Math.min(Math.floor(position), samples.length - 2)
+    return samples[i] + (samples[i + 1] - samples[i]) * (position - i)
+  }
+  // 04. 말한 구간의 점 | 앞에 있는 무음 칸만큼 오른쪽으로 민다. 무음 경계와 겹치는 점은 05의 점으로 대신한다
+  const speechPoints = samples
+    .map((value, i) => ({ seconds: i * sampleSeconds, value }))
+    .filter(({ seconds }) => silences.every(silence => Math.abs(seconds - silence.start) >= 1))
+    .map(({ seconds, value }) => ({
+      x: 12 + seconds * secondWidth + SILENT_WIDTH * answerCells.filter(cell => cell.silent && cell.start <= seconds).length,
+      y: toY(value),
+      value,
+    }))
+  // 05. 무음 구간의 점 | 바닥까지 내려갔다가 다시 올라온다. 그래프 양 끝이 무음이면 끝까지 바닥에 붙인다
+  const silencePoints = silences.flatMap(({ start, left, right }) => {
+    const value = sampleAt(start)
+    const first = left <= 12, last = right >= 307.5
+    return [
+      ...(first ? [] : [{ x: left, y: toY(value), value }]),
+      { x: first ? left : left + SILENT_SLOPE, y: 148, value: minSample },
+      { x: last ? right : right - SILENT_SLOPE, y: 148, value: minSample },
+      ...(last ? [] : [{ x: right, y: toY(value), value }]),
+    ]
+  })
+  const points = [...speechPoints, ...silencePoints].sort((a, b) => a.x - b.x)
+  // 답변이 바뀌는 자리마다 경계선을 긋는다.
+  const answerDividers = answerCells.slice(1).map(cell => cell.left)
   const paceValue = hasPace && REPORT.pace ? `평균 ${REPORT.pace.average}음절` : '알 수 없음'
   // 마우스를 올린 답변 구간을 찾는 양 끝(그래프 시작·끝 또는 경계선).
   const answerEdges = [12, ...answerDividers, 308]
@@ -433,7 +482,7 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
   const curve = `M ${points[0].x},${points[0].y} ${segments.map(({ c1, c2, end }) => `C ${c1.x},${c1.y} ${c2.x},${c2.y} ${end.x},${end.y}`).join(' ')}`
   // 그래프와 이동 원이 같은 곡선·길이를 사용한다. 영상과 연결 전인 3초 목업 재생.
   const lengths = segments.map(({ start, end, c1, c2 }) => {
-    let previous = start
+    let previous: { x: number; y: number } = start
     let length = 0
     for (let step = 1; step <= 16; step++) {
       const t = step / 16, u = 1 - t
@@ -443,7 +492,7 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
     }
     return length
   })
-  const durations = lengths.map((length, i) => length / ((samples[i] + samples[i + 1]) / 2))
+  const durations = lengths.map((length, i) => length / ((points[i].value + points[i + 1].value) / 2))
   const normalizedStops = (values: number[]) => {
     const total = values.reduce((sum, value) => sum + value, 0)
     if (!Number.isFinite(total) || total <= 0) return Array.from({ length: values.length + 1 }, (_, i) => i / values.length).join(';')
@@ -502,7 +551,7 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
                 <mask id={`${gradientId}-area-mask`} maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="160"><rect width="320" height="160" fill={`url(#${gradientId}-fade)`} /></mask>
               </defs>
               <g onMouseLeave={() => setAnswerIndex(null)}>
-                {answerStarts.map((_, i) => (
+                {answerCells.map((_, i) => (
                   <rect key={i} x={answerEdges[i]} y="0" width={answerEdges[i + 1] - answerEdges[i]} height="160" fill="#4c8fe8" fillOpacity={0} onMouseEnter={() => setAnswerIndex(i)} onClick={() => setAnswerIndex(i)} />
                 ))}
               </g>
@@ -523,9 +572,9 @@ function DeliveryAnalysis({ report: REPORT }: { report: VideoReport }) {
               </g>
             </svg>
             </div>
-            {/* 시간 눈금은 그래프 시작·끝과 답변 경계선 바로 아래에 둔다. */}
+            {/* 질문 번호는 답변 구간의 가운데 아래에 둔다. */}
             <div className="relative mt-1 h-4 text-[10px] leading-4 text-mute tabular-nums">
-              {[...answerStarts, REPORT.duration].map((seconds, i) => <span key={i} className="absolute -translate-x-1/2" style={{ left: `${toX(seconds) / 320 * 100}%` }}>{timeLabel(seconds)}</span>)}
+              {answerCells.map(({ seq, left, right }) => <span key={seq} className="absolute -translate-x-1/2" style={{ left: `${(left + right) / 2 / 320 * 100}%` }}>Q{seq}</span>)}
             </div>
           </div>}
           <p className="mt-auto pt-3 text-center text-[12px] leading-5 text-mute">{hasPace ? '답변 중 말 속도가 어떻게 변했는지 담았어요.' : '답변 음성을 분석할 수 없어 말 속도를 측정하지 못했어요.'}</p>
