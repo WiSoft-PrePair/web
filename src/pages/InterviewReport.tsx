@@ -14,7 +14,7 @@ import { interviewSets } from '../data/interviewSets'
 import { ApiError, useMember } from '../lib/api'
 import { fetchVideoReport, fetchVideoSessions, type VideoReport, type VideoSessionItem } from '../lib/videoApi'
 import { confirmClose, forgetClose, readPendingCloses, type PendingClose } from '../lib/pendingVideoClose'
-import { mockReport, mockSessions } from '../data/videoReportScenarios'
+import { mockCloseFailure, mockReport, mockSessions } from '../mocks/videoReport'
 
 const setName = (setNo: number) => interviewSets.find(set => set.setNo === setNo)?.name ?? `${setNo}세트`
 /** 목록 날짜: 12.14 (월) */
@@ -60,8 +60,7 @@ function MockReport() {
   }, [retrying, navigate])
   const preview = new URLSearchParams(search).get('mock') === 'close-failed'
   return <ReportPage mock key={search} showFailure={preview} closeFailure={{
-    id: 'mock-close-failed', setNo: 1, assignedDate: '2026-12-17', question: '면접 종료 실패',
-    retrying, answerState: 'saved', onRetry: () => {
+    ...mockCloseFailure, retrying, answerState: 'saved', onRetry: () => {
       if (!preview) navigate('?mock=close-failed', { replace: true })
       setRetrying(true)
     },

@@ -1,5 +1,5 @@
 // 개발용 리포트 화면 점검 데이터. /app/interview/report?mock 으로 열면 API 대신 이 데이터를 쓴다(개발 모드에서만).
-// 서버 응답 규칙을 따른다: 말버릇 최대 3개, 시선 9칸, 목록은 리포트 상태가 NONE이 아닌 면접만.
+// 서버 응답 규칙을 따른다: 말버릇 최대 4개, 시선 9칸, 목록은 리포트 상태가 NONE이 아닌 면접만.
 import type { VideoReport, VideoSessionItem } from '../lib/videoApi'
 
 /** 말 속도 점: 평균 주변을 흔들리게 만든다 */
@@ -139,13 +139,16 @@ const SCENARIOS: { item: VideoSessionItem; report?: VideoReport }[] = [
   })),
   { item: { id: 'mock-filler-one', setNo: 2, question: '말버릇 1개', assignedDate: '2026-11-25', reportStatus: 'DONE' }, report: { ...SCENARIOS_BASE, gaze: [2, 5, 1, 6, 72, 4, 3, 5, 2], fillers: [{ word: '음', count: 5 }] } },
   { item: { id: 'mock-filler-two', setNo: 2, question: '말버릇 2개', assignedDate: '2026-11-23', reportStatus: 'DONE' }, report: { ...SCENARIOS_BASE, gaze: [2, 5, 1, 6, 72, 4, 3, 5, 2], fillers: [{ word: '음', count: 5 }, { word: '그러니까', count: 2 }] } },
-  // 서버는 최대 3개만 보낸다(FILLER_LIMIT). 4개일 때 화면이 버티는지 보기 위한 경계 확인용
-  { item: { id: 'mock-filler-four', setNo: 2, question: '말버릇 4개(서버 한도 초과)', assignedDate: '2026-11-24', reportStatus: 'DONE' }, report: { ...SCENARIOS_BASE, gaze: [2, 5, 1, 6, 72, 4, 3, 5, 2], fillers: [{ word: '음', count: 9 }, { word: '그', count: 6 }, { word: '약간', count: 4 }, { word: '이제', count: 2 }] } },
+  // 서버가 보내는 최대 개수(FILLER_LIMIT)
+  { item: { id: 'mock-filler-four', setNo: 2, question: '말버릇 4개(최대)', assignedDate: '2026-11-24', reportStatus: 'DONE' }, report: { ...SCENARIOS_BASE, gaze: [2, 5, 1, 6, 72, 4, 3, 5, 2], fillers: [{ word: '음', count: 9 }, { word: '그', count: 6 }, { word: '약간', count: 4 }, { word: '이제', count: 2 }] } },
   { item: { id: 'mock-pending', setNo: 1, question: '분석 대기(PENDING)', assignedDate: '2026-12-08', reportStatus: 'PENDING' } },
   { item: { id: 'mock-generating', setNo: 2, question: '리포트 생성 중(GENERATING)', assignedDate: '2026-12-07', reportStatus: 'GENERATING' } },
   { item: { id: 'mock-failed', setNo: 3, question: '리포트 생성 실패(FAILED)', assignedDate: '2026-12-06', reportStatus: 'FAILED' } },
   { item: { id: 'mock-load-error', setNo: 1, question: '목록은 완료인데 리포트 조회 실패', assignedDate: '2026-12-05', reportStatus: 'DONE' } },
 ]
+
+/** 면접 종료 실패 화면. /app/interview/report?mock=close-failed 로 연다 */
+export const mockCloseFailure = { id: 'mock-close-failed', setNo: 1, assignedDate: '2026-12-17', question: '면접 종료 실패' }
 
 export const mockSessions = () => Promise.resolve(SCENARIOS.map(scenario => scenario.item))
 

@@ -7,16 +7,8 @@ import { answerAttemptsReducer, createAnswerAttempts, PENDING_ATTEMPT } from '..
 import { parsePartialJson } from '../lib/partialJson'
 import { type Answer, fetchAnswers, fetchQuestion, type Highlight, type QuestionDetail, submitAnswer } from '../lib/questionApi'
 import { type Parts, size, slice, useTyped } from '../lib/useTyped'
+import { MOCK_FEEDBACK, MOCK_QUESTION } from '../mocks/textAnswer'
 import { useAnswerOutlet } from './AnswerList'
-
-const MOCK_FEEDBACK = {
-  score: 86,
-  answer: '팀 프로젝트에서 상품 목록 API의 응답 속도를 개선한 경험이 있습니다. 서비스에 등록된 상품이 늘어나면서 목록 화면이 늦게 표시됐고, 필터를 적용하면 응답 시간이 더 길어졌습니다. 저는 백엔드 조회 로직과 성능 검증을 맡아 먼저 모니터링 지표와 쿼리 로그를 확인했습니다.\n\n로그를 분석한 결과, 상품 목록을 조회한 뒤 각 상품의 판매자와 카테고리 정보를 개별적으로 불러오는 N+1 문제가 있었습니다. 상품 20개를 표시하는 요청 하나에서 수십 번의 쿼리가 실행되고 있었습니다. 팀원과 조회에 필요한 필드를 정리한 뒤, 필요한 데이터를 한 번에 가져오도록 조회 전용 쿼리를 작성했습니다. 페이지네이션 결과가 달라지지 않는지도 기존 조회 결과와 비교했습니다.\n\n추가로 실행 계획을 확인해 필터 조건에서 전체 테이블을 읽는 구간을 발견했습니다. 실제 검색 조건의 사용 빈도와 정렬 방식을 살펴보고 카테고리와 등록일을 기준으로 복합 인덱스를 추가했습니다. 인덱스를 무작정 늘리지 않기 위해 상품 등록과 수정 요청의 처리 시간도 함께 측정했습니다.\n\n검증은 상품 데이터 10만 건, 동시 사용자 100명이라는 동일한 조건에서 진행했습니다. 평균 응답 시간은 820ms에서 210ms로 줄었고, 상위 지연 구간과 데이터베이스 CPU 사용량도 함께 낮아졌습니다. 캐시가 없는 첫 요청과 반복 요청을 나눠 측정해 특정 조건에서만 좋아지는 것은 아닌지 확인했습니다.\n\n배포 후에는 응답 시간과 오류율을 대시보드로 관찰하고, 문제가 생기면 이전 조회 방식으로 되돌릴 수 있도록 준비했습니다. 이 경험을 통해 성능 문제는 추측으로 해결하기보다 병목을 측정하고, 같은 조건에서 개선 효과와 부작용을 함께 검증하는 것이 중요하다는 점을 배웠습니다.',
-  summary: '원인 분석부터 개선 결과까지 흐름이 명확하고, 응답 시간의 변화를 수치로 설명한 점이 좋아요. 테스트 조건과 기술 선택의 이유도 구체적이에요. 본인이 내린 핵심 판단을 조금 더 강조하면 문제 해결 역량이 더욱 잘 드러날 거예요.',
-  marks: [],
-  guide: '- 개선 전후를 비교한 테스트 조건을 구체적으로 설명해 보세요.\n예) 동일한 데이터 10만 건과 동시 사용자 100명 조건에서 응답 시간을 비교했습니다.\n- 기술 선택의 이유와 본인의 역할을 덧붙여 보세요.\n예) 조회 조건의 사용 빈도를 분석해 인덱스 순서를 정했고, 팀원과 실행 계획을 함께 검토했습니다.',
-  followUps: ['복합 인덱스의 컬럼 순서는 어떤 기준으로 결정했나요?', '평균 응답 시간 외에 어떤 지표로 개선 효과를 검증했나요?'],
-}
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -55,18 +47,17 @@ export default function TextAnswer() {
     }
   }, [id])
   if (mockState === 'empty' || mockState === 'error') {
-    const record: QuestionDetail = { id: 'mock', question: '서비스 응답 속도를 개선한 경험을 설명해 주세요.', tag: '문제 해결', date: '2026년 12월 14일' }
     return mockState === 'empty'
-      ? <AnswerDoc record={record} initial={[]} preview />
+      ? <AnswerDoc record={MOCK_QUESTION} initial={[]} preview />
       : <AnswerLoadError />
   }
   if (id === 'mock') return (
     <div>
       <header className="px-1 pt-4 pb-5">
-        <h1 className="text-[16px] leading-[1.55] font-semibold text-paper sm:text-[18px]">서비스 응답 속도를 개선한 경험을 설명해 주세요.</h1>
+        <h1 className="text-[16px] leading-[1.55] font-semibold text-paper sm:text-[18px]">{MOCK_QUESTION.question}</h1>
         <div className="mt-3 flex items-center gap-3 text-[12px] leading-5 text-mute">
-          <span className="rounded-[7px] border border-[#edf0f5] bg-[linear-gradient(115deg,#edf5ff_0%,#f2efff_100%)] px-2 py-0.5 text-[11px] font-medium text-[#3182f6]">문제 해결</span>
-          <span>2026년 12월 14일</span>
+          <span className="rounded-[7px] border border-[#edf0f5] bg-[linear-gradient(115deg,#edf5ff_0%,#f2efff_100%)] px-2 py-0.5 text-[11px] font-medium text-[#3182f6]">{MOCK_QUESTION.tag}</span>
+          <span>{MOCK_QUESTION.date}</span>
           <span>Mock</span>
         </div>
       </header>
