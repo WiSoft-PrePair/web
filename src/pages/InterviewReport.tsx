@@ -636,7 +636,7 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
             <button type="button" disabled={status !== 'DONE'} onClick={() => { setSelected(index); rememberReportSelection(selectionKey, String(index)) }} aria-pressed={selected === index} aria-controls="answer-evaluation-detail" className={`relative z-[2] flex w-full items-baseline gap-2 rounded-lg px-3 py-3 text-left text-[11px] leading-5 font-normal break-keep transition-colors focus-visible:outline-2 focus-visible:outline-[#b8bbc0] ${status !== 'DONE' ? 'cursor-default text-[#6b7684]' : selected === index ? 'font-medium text-[#191f28]' : 'text-[#414b57] hover:bg-[#fafafa]'}`}>
               <span className="shrink-0">Q{seq}.</span>
               <span className={`min-w-0 flex-1 ${status === null ? 'line-through decoration-[#9aa4b0]' : ''}`}>{question}{status === null && <span className="sr-only"> (미제출)</span>}</span>
-              {status === 'FAILED' && <span className="shrink-0 font-medium text-orange-800">분석 실패</span>}
+              {status === 'FAILED' && <span className="shrink-0 font-medium text-[#d96b6b]">분석 실패</span>}
             </button>
           </li>
         ))}
@@ -649,14 +649,14 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
               <svg viewBox="0 0 24 24" className="size-4 shrink-0 translate-y-[0.5px] text-[#414b57]" fill="currentColor" aria-hidden><path d="M6 3a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4h1v3a1 1 0 0 0 1.6.8L13.67 18H18a4 4 0 0 0 4-4V7a4 4 0 0 0-4-4H6Z" /></svg>
               내 답변
             </h4>
-            <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.transcript || '답변 음성을 분석할 수 없어 내용을 받아 적지 못했어요.'}</p>
+            <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.transcript || '녹음된 답변에서 말소리가 들리지 않아 답변 내용을 글로 옮기지 못했어요.'}</p>
           </section>
         <section aria-labelledby="suggestion-title" className="mt-6 border-t border-[#edf0f3] pt-5">
           <h4 id="suggestion-title" className="flex min-h-5 items-center gap-2 text-[13px] leading-5 font-semibold text-black">
             <svg viewBox="0 0 24 24" className="size-4 shrink-0 translate-y-[0.5px] text-[#414b57]" fill="currentColor" aria-hidden><path d="m16.6 3.4 4 4 1-1a2.83 2.83 0 0 0-4-4l-1 1ZM15.2 4.8 3.7 16.3a2 2 0 0 0-.5.9L2 22l4.8-1.2a2 2 0 0 0 .9-.5L19.2 8.8l-4-4Z" /></svg>
             개선 방향
           </h4>
-          <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.improvedAnswer ?? '답변 음성을 분석할 수 없어 피드백을 만들지 못했어요.'}</p>
+          <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.improvedAnswer ?? '글로 옮긴 답변이 없어 이 질문의 개선 방향은 만들지 못했어요.'}</p>
         </section>
       </section>}
     </div>
