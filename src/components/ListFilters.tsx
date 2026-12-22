@@ -201,7 +201,7 @@ export function FilterMenu({ tabs, active, onTab, triggerClassName, inline = fal
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.96, transition: { duration: 0.12 } }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className={`absolute top-full z-20 mt-1.5 w-[168px] ${alignEnd ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} rounded-xl bg-white p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.3)]`}
+            className={`absolute top-full z-20 mt-1.5 w-[152px] ${alignEnd ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} rounded-xl bg-white p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.3)]`}
           >
             {tabs.map((t) => {
               const on = t.key === active
@@ -219,9 +219,6 @@ export function FilterMenu({ tabs, active, onTab, triggerClassName, inline = fal
                   >
                     <span className="flex-1">{t.label}</span>
                     <span className={`text-[11px] tabular-nums transition-colors ${on ? 'text-toss' : 'text-mute group-hover:text-soft'}`}>{t.count}</span>
-                    <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 shrink-0 ${on ? 'text-toss' : 'invisible'}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="m5 12.5 4.5 4.5L19 7.5" />
-                    </svg>
                   </button>
                 </li>
               )

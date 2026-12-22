@@ -278,7 +278,7 @@ export default function AnswerList() {
           title={collapsed ? '사이드바 펴기' : '사이드바 접기'}
           aria-expanded={!collapsed}
           aria-controls="answer-sidebar"
-          className={`fixed top-[76px] left-14 z-[6] hidden h-8 w-8 place-items-center rounded-lg text-mute transition-[translate,color] duration-300 hover:text-paper focus-visible:outline-2 focus-visible:outline-toss motion-reduce:transition-none sm:grid ${collapsed ? '' : 'translate-x-[132px] lg:translate-x-[196px]'}`}
+          className={`fixed top-[76px] left-14 z-[6] hidden h-8 w-8 place-items-center rounded-lg text-mute transition-[translate,color] duration-300 hover:text-paper focus-visible:outline-2 focus-visible:outline-toss motion-reduce:transition-none sm:grid ${collapsed ? 'translate-x-[10px]' : 'translate-x-[132px] lg:translate-x-[196px]'}`}
         >
           <SidebarIcon />
         </button>
@@ -512,7 +512,6 @@ export default function AnswerList() {
                 <motion.p variants={RISE} aria-hidden className="mb-4 text-[13px] text-mute">페리가 질문을 골라 왔어요.</motion.p>
                 <motion.span variants={RISE} className="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-[12px] font-semibold text-[#367de5]">{received.tag}</motion.span>
                 <motion.p variants={RISE} className="mt-3 mb-2 text-[17px] leading-[1.6] font-bold tracking-[-0.03em] text-balance text-paper">{received.question}</motion.p>
-                <motion.p variants={RISE} className="text-[13px] text-mute">떠오르는 경험부터 편하게 적어 보세요.</motion.p>
                 <motion.button
                   variants={RISE}
                   type="button"
