@@ -677,6 +677,7 @@ function AnswerEvaluation({ answers, selectionKey }: { answers: VideoReport['ans
             <svg viewBox="0 0 24 24" className="size-4 shrink-0 translate-y-[0.5px] text-[#414b57]" fill="currentColor" aria-hidden><path d="m16.6 3.4 4 4 1-1a2.83 2.83 0 0 0-4-4l-1 1ZM15.2 4.8 3.7 16.3a2 2 0 0 0-.5.9L2 22l4.8-1.2a2 2 0 0 0 .9-.5L19.2 8.8l-4-4Z" /></svg>
             개선 방향
           </h4>
+          {active.guide && active.improvedAnswer && <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.guide}</p>}
           <p className="mt-2 text-[13px] leading-7 font-normal break-keep text-[#191f28]">{active.improvedAnswer ?? '글로 옮긴 답변이 없어 이 질문의 개선 방향은 만들지 못했어요.'}</p>
         </section>
       </section>}

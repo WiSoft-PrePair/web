@@ -54,7 +54,7 @@ export type VideoReport = {
   fillers: { word: string; count: number }[] | null
   summary: string
   /** 세트 질문 전체. 미제출은 status가 null */
-  answers: { seq: number; question: string; status: ReportAnswerStatus; transcript: string | null; improvedAnswer: string | null }[]
+  answers: { seq: number; question: string; status: ReportAnswerStatus; transcript: string | null; guide: string | null; improvedAnswer: string | null }[]
 }
 
 type ReportRaw = {
@@ -64,7 +64,7 @@ type ReportRaw = {
   gaze: number[] | null
   fillers: { word: string; count: number }[] | null
   summary: string
-  answers: { seq: number; question: string; status?: ReportAnswerStatus; transcript: string | null; improved_answer: string | null }[]
+  answers: { seq: number; question: string; status?: ReportAnswerStatus; transcript: string | null; guide: string | null; improved_answer: string | null }[]
 }
 
 /** 완성된 리포트. 아직 분석 중이거나 실패면 409 VIDEO_REPORT_NOT_READY */
@@ -77,7 +77,7 @@ export async function fetchVideoReport(sessionId: string): Promise<VideoReport> 
     gaze: r.gaze,
     fillers: r.fillers,
     summary: r.summary,
-    answers: r.answers.map((a) => ({ seq: a.seq, question: a.question, status: reportAnswerStatus(a), transcript: a.transcript, improvedAnswer: a.improved_answer })),
+    answers: r.answers.map((a) => ({ seq: a.seq, question: a.question, status: reportAnswerStatus(a), transcript: a.transcript, guide: a.guide, improvedAnswer: a.improved_answer })),
   }
 }
 
