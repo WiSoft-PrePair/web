@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
-import { LoadError, LoadingCard, Notice, PageHead, Pager, StatusIcon, TagCount } from '../../components/admin/parts'
+import { LoadError, LoadingCard, Notice, PageHead, Pager, TagCount } from '../../components/admin/parts'
 import { AddCard, GenerateCard } from '../../components/admin/sheets'
 import { card, emptyText, tableHead, tableLine, tableRow } from '../../components/admin/styles'
 import { jobTitle } from '../../components/jobs'
@@ -7,8 +7,8 @@ import { TAGS } from '../../data/questions'
 import { fetchRuns } from '../../lib/adminApi'
 import { dateTime, useAdmin, useAdminData, usePolling } from '../../lib/useAdminData'
 
-// 직무 → 분류 네 칸 → 검토 대기·합계 → 상태·생성일 순서. 공개·비공개 수는 상세에서 본다. 좁은 화면은 직무와 상태 아래에 나머지를 쌓는다
-const COLUMNS = '@min-[716px]:grid @min-[716px]:grid-cols-[minmax(116px,148px)_repeat(7,minmax(52px,1fr))_minmax(106px,1.55fr)] @min-[716px]:items-center @min-[716px]:gap-0 @min-[716px]:pr-0 @min-[716px]:pl-6'
+// 직무 → 분류 네 칸 → 검토 대기·합계 → 생성일 순서. 진행과 실패는 분류 칸에, 공개·비공개 수는 상세에서 본다. 좁은 화면은 직무 아래에 나머지를 쌓는다
+const COLUMNS = '@min-[716px]:grid @min-[716px]:grid-cols-[minmax(116px,148px)_repeat(6,minmax(52px,1fr))_minmax(106px,1.55fr)] @min-[716px]:items-center @min-[716px]:gap-0 @min-[716px]:pr-0 @min-[716px]:pl-6'
 
 const PAGE_SIZE = 10
 const formCard = `${card} flex min-w-0 flex-col px-4 py-5 sm:px-6`
@@ -37,7 +37,7 @@ export default function AdminRuns() {
         <section aria-label="생성 기록" className={`${card} @container relative overflow-hidden`}>
           {error && !data && <LoadError text={error} onRetry={() => void reload()} />}
           {data?.length === 0 && <Notice text="AI로 생성한 기록이 없어요." />}
-          {/* 분류별 개수 | 검토 대기·합계 | 상태·생성일을 나누는 세로선 */}
+          {/* 분류별 개수 | 검토 대기·합계 | 생성일을 나누는 세로선 */}
           {!!data?.length && (
             <div aria-hidden className={`pointer-events-none absolute inset-0 hidden ${COLUMNS}`}>
               <span className={`col-start-6 ${tableLine}`} />
@@ -50,7 +50,6 @@ export default function AdminRuns() {
               {TAGS.map((tag) => <span key={tag}>{tag}</span>)}
               <span>검토 대기</span>
               <span>합계</span>
-              <span>상태</span>
               <span>생성일</span>
             </div>
           )}
@@ -75,7 +74,6 @@ export default function AdminRuns() {
                     ].map(({ label, count }) => (
                       <span key={label} className={`order-3 @min-[716px]:order-none @min-[716px]:text-center ${count ? '' : emptyText}`}><span className="text-mute @min-[716px]:sr-only">{label} </span>{count || '–'}</span>
                     ))}
-                    <span className="ml-auto @min-[716px]:ml-0 @min-[716px]:text-center"><StatusIcon status={run.status} /></span>
                     <time dateTime={run.startedAt} className="order-3 whitespace-nowrap @min-[716px]:order-none @min-[716px]:text-center">{dateTime(run.startedAt)}</time>
                   </Link>
                 </li>
