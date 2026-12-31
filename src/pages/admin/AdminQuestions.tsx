@@ -64,6 +64,12 @@ export default function AdminQuestions() {
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / QUESTION_PAGE_SIZE))
   const all = data ? TAGS.reduce((sum, t) => sum + data.tagCounts[t], 0) : 0
   const index = items.findIndex((q) => q.id === openId)
+  // 상세에 보이는 질문. 상태를 바꾸거나 쪽을 넘겨 목록에서 빠져도 보던 질문을 그대로 둔다
+  const [shown, setShown] = useState<AdminQuestion | null>(null)
+  const listed = items[index]
+  if (!loading && listed && listed !== shown) setShown(listed)
+  const opened = openId ? (shown?.id === openId ? shown : listed ?? shown) : null
+  const markShown = (id: string, state: QuestionState) => setShown((now) => (now?.id === id ? { ...now, state } : now))
   const filtered = query.tag !== null || query.state !== null || query.keyword !== ''
 
   // 쪽 끝에서 이전·다음을 누르면 옆 쪽으로 옮기고, 그 목록을 읽은 뒤 첫(마지막) 질문을 연다
@@ -105,10 +111,12 @@ export default function AdminQuestions() {
       // 검토 대기는 목록에서 다시 고를 수 없어 알림에서 되돌리게 한다
       notify(state === 'PUBLIC' ? '질문을 공개했어요' : '질문을 비공개로 바꿨어요', before === 'PENDING' ? async () => {
         await setQuestionsState([id], 'PENDING')
+        markShown(id, 'PENDING')
         refresh()
         notify('검토 대기로 되돌렸어요')
       } : undefined)
       setPicked((now) => now.filter((p) => p !== id))
+      markShown(id, state)
       if (id === openId) setMoved((now) => (now?.id === id ? now : { id, prev: items[index - 1]?.id, next: items[index + 1]?.id }))
       refresh()
       return true
@@ -213,11 +221,9 @@ export default function AdminQuestions() {
 
         {/* 주소로 바로 들어왔을 때는 움직이지 않는다 */}
         <AnimatePresence initial={false}>
-          {openId && (
+          {opened && (
             <QuestionDrawer
-              id={openId}
-              version={String(version)}
-              onMove={open}
+              question={opened}
               onPrev={step(-1)}
               onNext={step(1)}
               onClose={close}

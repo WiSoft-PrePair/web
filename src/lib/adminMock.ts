@@ -1,7 +1,7 @@
 import { JOBS, type JobCode } from '../components/jobs'
 import seed from '../data/adminQuestions.json'
 import { type Tag, TAGS } from '../data/questions'
-import type { AdminMember, AdminQuestion, AdminQuestionDetail, JobStock, QuestionPage, QuestionQuery, QuestionState, RunDetail, RunItem, RunStatus, RunSummary, RunTag, SimilarQuestion, VideoSet } from './adminApi'
+import type { AdminMember, AdminQuestion, JobStock, QuestionPage, QuestionQuery, QuestionState, RunDetail, RunItem, RunStatus, RunSummary, RunTag, SimilarQuestion, VideoSet } from './adminApi'
 import { QUESTION_PAGE_SIZE } from './adminApi'
 import { type TagCode, tagName } from './questionMap'
 
@@ -9,7 +9,6 @@ import { type TagCode, tagName } from './questionMap'
 const wait = (ms = 250) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 const copy = <T>(value: T): T => structuredClone(value)
 
-const similarIds = new Map(seed.map((s) => [s.id, s.similar]))
 let questions: AdminQuestion[] = seed.map((s) => ({
   id: s.id,
   job: 'BACKEND',
@@ -17,11 +16,7 @@ let questions: AdminQuestion[] = seed.map((s) => ({
   question: s.question,
   state: 'PUBLIC',
   source: 'AI',
-  received: s.received,
-  answered: s.answered,
-  avgScore: s.avgScore,
   createdAt: s.createdAt,
-  updatedAt: s.createdAt,
 }))
 
 const find = (id: string) => {
@@ -68,18 +63,12 @@ export async function fetchAdminQuestions({ job, tag, state, sort, keyword, page
   return copy({ items: rows.slice((page - 1) * QUESTION_PAGE_SIZE, page * QUESTION_PAGE_SIZE), total: rows.length, tagCounts })
 }
 
-export async function fetchAdminQuestion(id: string): Promise<AdminQuestionDetail> {
-  await wait(150)
-  const similar = (similarIds.get(id) ?? []).map((s) => ({ id: s.id, question: find(s.id).question, similarity: s.similarity }))
-  return copy({ ...find(id), similar })
-}
-
 const assertUnique = (job: JobCode, text: string) => {
   if (questions.some((q) => q.job === job && q.question === text)) throw new Error('같은 질문이 이미 있어요.')
 }
 
 const add = (job: JobCode, tag: Tag, question: string, source: AdminQuestion['source'], now = new Date().toISOString()) => {
-  const created: AdminQuestion = { id: crypto.randomUUID(), job, tag, question, state: source === 'AI' ? 'PENDING' : 'PUBLIC', source, received: 0, answered: 0, avgScore: null, createdAt: now, updatedAt: now }
+  const created: AdminQuestion = { id: crypto.randomUUID(), job, tag, question, state: source === 'AI' ? 'PENDING' : 'PUBLIC', source, createdAt: now }
   questions = [created, ...questions]
   return created
 }
