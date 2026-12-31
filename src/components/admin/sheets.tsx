@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { type Tag, TAGS } from '../../data/questions'
-import { createQuestion, createVideoSet, MAX_QUESTION_LENGTH, MAX_SET_NAME_LENGTH, startRuns, VIDEO_SET_SIZE } from '../../lib/adminApi'
+import { createQuestion, createVideoSet, generateQuestions, MAX_QUESTION_LENGTH, MAX_SET_NAME_LENGTH, VIDEO_SET_SIZE } from '../../lib/adminApi'
 import { errorText } from '../../lib/useAdminData'
 import { JOBS, type JobCode } from '../jobs'
 import { focusNextField, oneLine } from './fields'
@@ -70,17 +70,10 @@ function Dropdown({ id, value, onChange, children }: { id: string; value: string
   )
 }
 
-export type GeneratePreset = { jobs: JobCode[]; tags: Tag[] }
-
-/** AI로 질문 만들기: 직무·분류·개수를 고른다. preset이 null이면 닫힘 */
-export function GenerateSheet({ preset, onClose, onStarted }: { preset: GeneratePreset | null; onClose: () => void; onStarted: (runId: string) => void }) {
-  return preset && <GenerateForm preset={preset} onClose={onClose} onStarted={onStarted} />
-}
-
-/** 생성 창과 질문 생성 화면의 카드가 함께 쓰는 입력: 직무·분류·분류별 개수. 직무를 여러 개 고르면 직무마다 기록이 하나씩 생긴다 */
-function useGenerateFields(preset: GeneratePreset) {
-  const [jobs, setJobs] = useState(preset.jobs)
-  const [tags, setTags] = useState(preset.tags)
+/** AI로 질문 만들기: 직무·분류·개수를 고른다. 서버는 시작만 알려 주므로 만든 질문은 목록의 검토 대기에서 확인한다 */
+export function GenerateCard({ onStarted, className = '' }: { onStarted: () => void; className?: string }) {
+  const [jobs, setJobs] = useState<JobCode[]>([])
+  const [tags, setTags] = useState<Tag[]>([...TAGS])
   const [count, setCount] = useState('10')
   const amount = Number(count)
   const counted = Number.isInteger(amount) && amount >= 1 && amount <= 50
@@ -114,47 +107,31 @@ function useGenerateFields(preset: GeneratePreset) {
       </div>
     </div>
   )
-  return { fields, valid, start: () => startRuns(jobs, tags, amount) }
-}
-
-function GenerateForm({ preset, onClose, onStarted }: { preset: GeneratePreset; onClose: () => void; onStarted: (runId: string) => void }) {
-  const { fields, valid, start } = useGenerateFields(preset)
-  return (
-    <FormDialog title="AI 질문 생성" submit="생성" disabled={!valid} onClose={onClose} action={async () => onStarted((await start())[0].id)}>
-      {fields}
-    </FormDialog>
-  )
-}
-
-/** 질문 생성 화면의 카드. 창을 열지 않고 바로 만든다. 생성 중에는 새로 시작하지 못한다 */
-export function GenerateCard({ running, onStarted, className = '' }: { running: boolean; onStarted: () => void; className?: string }) {
-  const { fields, valid, start } = useGenerateFields({ jobs: [], tags: [...TAGS] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || running || !valid) return
+    if (busy || !valid) return
     setBusy(true)
     setError('')
     try {
-      await start()
+      await generateQuestions(jobs, tags, amount)
       onStarted()
     } catch (err) {
       setError(errorText(err))
     }
     setBusy(false)
   }
-  const generating = busy || running
   return (
     <form aria-label="AI 생성" onSubmit={onSubmit} className={className}>
       <h2 className="flex min-h-9 items-center text-[16px] font-medium text-paper">AI 생성</h2>
       <div className="mt-3">{fields}</div>
       <div className="mt-auto flex items-center justify-end gap-3 pt-5">
         {error && <p role="alert" className="mr-auto text-[13px] text-[#c92a38]">{error}</p>}
-        <button type="submit" aria-label={generating ? '생성 중' : undefined} disabled={generating || !valid} className={`${formButton} relative border-transparent bg-[#252b36] text-white enabled:hover:bg-[#3a414e] ${generating ? '' : 'disabled:opacity-50'}`}>
+        <button type="submit" aria-label={busy ? '생성 중' : undefined} disabled={busy || !valid} className={`${formButton} relative border-transparent bg-[#252b36] text-white enabled:hover:bg-[#3a414e] ${busy ? '' : 'disabled:opacity-50'}`}>
           {/* 글자 자리를 남겨 두어 원이 돌 때도 버튼 폭이 그대로다 */}
-          <span className={generating ? 'invisible' : ''}>생성</span>
-          {generating && <span aria-hidden className="absolute inset-0 m-auto size-4 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />}
+          <span className={busy ? 'invisible' : ''}>생성</span>
+          {busy && <span aria-hidden className="absolute inset-0 m-auto size-4 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />}
         </button>
       </div>
     </form>

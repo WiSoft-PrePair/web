@@ -1,9 +1,9 @@
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useState } from 'react'
-import type { QuestionState, RunStatus, RunTag } from '../../lib/adminApi'
+import type { QuestionState } from '../../lib/adminApi'
 import type { Tag } from '../../data/questions'
-import { card, emptyText, field, pill, plainButton } from './styles'
+import { card, field, pill, plainButton } from './styles'
 
-/** 표 모서리가 둥글어 끝선에 맞추면 제목이 튀어나와 보인다. 그래서 4px 안쪽에 둔다 (생성 상세의 제목도 같다) */
+/** 표 모서리가 둥글어 끝선에 맞추면 제목이 튀어나와 보인다. 그래서 4px 안쪽에 둔다 */
 export function PageHead({ title, desc, children }: { title: string; desc?: ReactNode; children?: ReactNode }) {
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pl-1">
@@ -26,13 +26,6 @@ export const TagBadge = ({ tag }: { tag: Tag }) => <Badge tone="gray">{tag}</Bad
 export function StateBadge({ state }: { state: QuestionState }) {
   if (state === 'PUBLIC') return null
   return state === 'PENDING' ? <Badge tone="blue">검토 대기</Badge> : <Badge tone="gray">비공개</Badge>
-}
-
-/** 정상으로 끝난 기록에는 표시를 붙이지 않는다. 눈에 띄어야 할 상태만 보인다 */
-export function RunBadge({ status }: { status: RunStatus }) {
-  if (status === 'DONE') return null
-  if (status === 'RUNNING') return <Badge tone="blue">만드는 중</Badge>
-  return <Badge tone="red">{status === 'PARTIAL' ? '일부 실패' : '실패'}</Badge>
 }
 
 const Chevron = ({ className }: { className: string }) => (
@@ -59,11 +52,9 @@ export function Checkbox({ compact = false, mixed = false, ...props }: Omit<Inpu
   )
 }
 
-/** busy면 글 위에 도는 원을 보인다 */
-export function Notice({ text, busy = false, children }: { text: string; busy?: boolean; children?: ReactNode }) {
+export function Notice({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <div className="flex min-h-72 flex-col items-center justify-center gap-5 px-6 text-center">
-      {busy && <span aria-hidden className="size-6 animate-spin rounded-full border-2 border-[#252b36]/15 border-t-[#252b36] motion-reduce:animate-none" />}
       <p className="text-[13px] text-mute">{text}</p>
       {children}
     </div>
@@ -114,31 +105,6 @@ export function Pager({ page, pages, onPage, compact = false }: { compact?: bool
       ))}
       <button type="button" aria-label="다음" disabled={page === pages} onClick={() => onPage(page + 1)} className={`${item} px-2 text-mute enabled:hover:text-paper`}>{compact ? arrow : '다음'}</button>
     </nav>
-  )
-}
-
-const STATUS: Record<RunStatus, string> = { WAITING: '대기', RUNNING: '생성 중', DONE: '완료', PARTIAL: '일부 실패', FAILED: '실패' }
-
-/** 분류 하나에서 저장한 개수. 만들지 않은 분류는 –, 실패한 분류는 ✕, 만드는 중이면 도는 원을 보인다 */
-export function TagCount({ row }: { row: RunTag | undefined }) {
-  if (!row) return <span className={emptyText}>–</span>
-  if (row.step === 'FAILED') return <StatusIcon status="FAILED" />
-  if (row.step === 'WAITING') return <span className={emptyText}>대기</span>
-  return row.step === 'DONE' ? row.saved : <StatusIcon status="RUNNING" />
-}
-
-/** 상태 아이콘. 눈에 띄어야 할 실패만 빨강이고 나머지는 검정이다. 일부 실패도 ✕로 둔다: 어느 분류가 실패했는지는 분류 칸에 보인다. 마우스를 올리면 이름이 나온다 */
-export function StatusIcon({ status }: { status: RunStatus }) {
-  const label = STATUS[status]
-  if (status === 'WAITING') return <span className={emptyText}>{label}</span>
-  if (status === 'RUNNING') {
-    return <span role="img" aria-label={label} title={label} className="inline-block size-4 -translate-y-px animate-spin rounded-full border-2 border-[#252b36]/15 border-t-[#252b36] align-middle motion-reduce:animate-none" />
-  }
-  const done = status === 'DONE'
-  return (
-    <span role="img" aria-label={label} title={label} className={`inline-block -translate-y-px align-middle ${done ? 'text-[#252b36]' : 'text-[#c92a38]'}`}>
-      <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={done ? 'm3 8.5 3.2 3.2L13 5' : 'm4 4 8 8m0-8-8 8'} /></svg>
-    </span>
   )
 }
 

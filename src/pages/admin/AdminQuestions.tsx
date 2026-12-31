@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Checkbox, ColumnSelect, LoadError, Loading, PageHead, Pager, StateSelect } from '../../components/admin/parts'
 import { QuestionDrawer } from '../../components/admin/QuestionDrawer'
+import { AddCard, DecideSheet, GenerateCard } from '../../components/admin/sheets'
 import { card, tableHead, tableRow } from '../../components/admin/styles'
 import { JOBS, jobTitle } from '../../components/jobs'
 import { TAGS } from '../../data/questions'
@@ -13,6 +14,8 @@ const STATE: Record<QuestionState, string> = { PUBLIC: '공개', HIDDEN: '비공
 const SORT: Record<QuestionSort, string> = { recent: '최신순', oldest: '오래된순' }
 // 좁은 화면에서는 질문과 상태만 한 줄에 표시하고, 생성일을 숨기는 대신 정렬을 질문 머리글에 둔다.
 const COLUMNS = 'grid grid-cols-[20px_minmax(0,1fr)_68px] gap-x-3 px-4 @3xl:grid-cols-[20px_104px_56px_minmax(0,1fr)_80px_72px] @3xl:gap-x-5 @3xl:pr-4 @3xl:pl-6'
+const pickedButton = 'h-9 text-[12px] font-medium whitespace-nowrap text-soft transition-colors hover:text-paper'
+const formCard = `${card} flex min-w-0 flex-col px-4 py-5 sm:px-6`
 const oneOf = <T extends string>(value: string | null, list: readonly T[], fallback: T) => list.find((v) => v === value) ?? fallback
 
 /** 주소의 조건을 읽는다: 새로고침·뒤로 가기·링크 공유에도 같은 목록이 보인다 */
@@ -27,12 +30,15 @@ function readQuery(params: URLSearchParams): QuestionQuery {
   }
 }
 
+/** 질문을 만들고 검토하는 곳: 위에서 AI로 만들거나 직접 추가하고, 아래 목록에서 공개할지 정한다 */
 export default function AdminQuestions() {
   const { version, refresh, notify } = useAdmin()
   const [params, setParams] = useSearchParams()
   const query = readQuery(params)
   const openId = params.get('id')
   const [picked, setPicked] = useState<string[]>([])
+  const [deciding, setDeciding] = useState<'PUBLIC' | 'HIDDEN' | null>(null)
+  const list = useRef<HTMLDivElement>(null)
   // 상태를 바꾸면 순서도 바뀐다. 바꾸기 전의 앞뒤 질문을 기억해 이전·다음이 보던 자리에서 이어지게 한다
   const [moved, setMoved] = useState<{ id: string; prev?: string; next?: string } | null>(null)
 
@@ -126,6 +132,15 @@ export default function AdminQuestions() {
     }
   }
 
+  const decidePicked = async (state: 'PUBLIC' | 'HIDDEN') => {
+    await setQuestionsState(picked, state)
+    notify(`질문 ${picked.length}개를 ${state === 'PUBLIC' ? '공개했어요' : '비공개로 바꿨어요'}`)
+    if (openId && picked.includes(openId)) markShown(openId, state)
+    setDeciding(null)
+    setPicked([])
+    refresh()
+  }
+
   // 검토 대기 목록에서 상세를 열어 처리했으면 다음 질문으로 넘어가 이어서 검토한다
   const reviewState = async (question: AdminQuestion, state: 'PUBLIC' | 'HIDDEN') => {
     const next = (items[index + 1] ?? items[index - 1])?.id ?? null
@@ -143,18 +158,20 @@ export default function AdminQuestions() {
   return (
     <>
       <PageHead title="질문 관리" />
+      <div className="mb-8 grid gap-5 xl:grid-cols-2">
+        <GenerateCard onStarted={() => notify('질문을 만들고 있어요. 잠시 뒤 검토 대기에서 확인해 주세요')} className={formCard} />
+        <AddCard onAdded={() => { refresh(); notify('질문을 추가했어요') }} className={formCard} />
+      </div>
 
       <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          {/* 검색 줄 높이(36+12px)만큼 끌어올려 제목과 표 사이를 다른 화면과 같은 32px로 유지한다 */}
-          <div className="@container mb-3 min-[360px]:-mt-12 min-[360px]:mr-4">
-            <div className="flex justify-end">
-              <KeywordInput value={query.keyword} onChange={onKeyword} />
-            </div>
+        <div ref={list} className="min-w-0 flex-1 scroll-mt-6">
+          <div className="mb-3 flex items-center justify-between gap-4 pr-4 pl-1">
+            <h2 className="shrink-0 text-[16px] font-medium text-paper">질문 목록</h2>
+            <KeywordInput value={query.keyword} onChange={onKeyword} />
           </div>
           <section aria-label="질문 목록" className={`${card} @container`}>
             <div className={`${COLUMNS} ${tableHead}`}>
-              <Checkbox compact aria-label="이 쪽의 질문 모두 선택" disabled={loading || !items.length || !!error} checked={allPicked} onChange={() => setPicked(allPicked ? [] : items.map((q) => q.id))} />
+              <Checkbox compact aria-label="이 쪽의 질문 모두 선택" disabled={loading || !items.length || !!error} checked={allPicked} mixed={picked.length > 0 && !allPicked} onChange={() => setPicked(picked.length > 0 ? [] : items.map((q) => q.id))} />
               <div className="flex justify-between @3xl:contents">
                 <ColumnSelect label="직무" value={query.job ?? ''} onChange={(value) => change('job', value)}
                   options={[{ value: '', label: '전체 직무' }, ...JOBS.map(({ code, title }) => ({ value: code, label: title }))]}
@@ -163,19 +180,29 @@ export default function AdminQuestions() {
                   options={[{ value: '', label: '전체 분류', count: all }, ...TAGS.map((tag) => ({ value: tag, label: tag, count: data?.tagCounts[tag] }))]}
                 />
                 <span className="hidden @3xl:block">질문</span>
-                <div className="@3xl:hidden">
+                <div className={`@3xl:hidden ${picked.length > 0 ? 'invisible' : ''}`}>
                   <ColumnSelect label="질문" {...sort} />
                 </div>
               </div>
-              <div className="flex justify-center">
-                <ColumnSelect label="상태" value={query.state ?? ''} onChange={(value) => change('state', value)}
-                  options={[{ value: '', label: '모든 상태' }, ...Object.entries(STATE).map(([value, label]) => ({ value, label }))]}
-                  centered
-                />
-              </div>
-              <div className="hidden justify-center @3xl:flex">
-                <ColumnSelect label="생성일" {...sort} centered />
-              </div>
+              {/* 고른 질문이 있으면 상태·생성일 머리글 대신 할 일이 나온다. 좁은 화면은 옆의 질문 머리글 자리까지 쓴다 */}
+              {picked.length > 0 ? (
+                <div className="flex justify-end gap-4 @3xl:col-span-2 @3xl:pr-2">
+                  <button type="button" aria-label="고른 질문 공개" onClick={() => setDeciding('PUBLIC')} className={pickedButton}>공개</button>
+                  <button type="button" aria-label="고른 질문 비공개" onClick={() => setDeciding('HIDDEN')} className={pickedButton}>비공개</button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-center">
+                    <ColumnSelect label="상태" value={query.state ?? ''} onChange={(value) => change('state', value)}
+                      options={[{ value: '', label: '모든 상태' }, ...Object.entries(STATE).map(([value, label]) => ({ value, label }))]}
+                      centered
+                    />
+                  </div>
+                  <div className="hidden justify-center @3xl:flex">
+                    <ColumnSelect label="생성일" {...sort} centered />
+                  </div>
+                </>
+              )}
             </div>
             {error && !loading && <LoadError text={error} onRetry={() => void reload()} />}
             {!data && !error && <Loading />}
@@ -214,7 +241,7 @@ export default function AdminQuestions() {
           </section>
           {data && !error && pages > 1 && (
             <div className="mt-6">
-              <Pager compact page={query.page} pages={pages} onPage={(p) => { change('page', p > 1 ? String(p) : ''); window.scrollTo(0, 0) }} />
+              <Pager compact page={query.page} pages={pages} onPage={(p) => { change('page', p > 1 ? String(p) : ''); list.current?.scrollIntoView() }} />
             </div>
           )}
         </div>
@@ -232,6 +259,7 @@ export default function AdminQuestions() {
           )}
         </AnimatePresence>
       </div>
+      {deciding && <DecideSheet count={picked.length} state={deciding} onClose={() => setDeciding(null)} onDecide={() => decidePicked(deciding)} />}
     </>
   )
 }
@@ -257,7 +285,7 @@ function KeywordInput({ value, onChange }: { value: string; onChange: (word: str
     return () => window.clearTimeout(timer)
   }, [text, composing, value, onChange])
   return (
-    <div className="flex h-9 w-full min-w-0 items-center gap-2 border-b border-[#d9dfe6] text-soft transition-colors focus-within:border-[#aab2bd] @xs:w-[min(50%,224px)]">
+    <div className="flex h-9 w-full max-w-[224px] min-w-0 items-center gap-2 border-b border-[#d9dfe6] text-soft transition-colors focus-within:border-[#aab2bd]">
       <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-mute" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
         ref={input}

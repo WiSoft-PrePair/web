@@ -2,11 +2,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../../assets/brand/logo-mark.webp'
-import { type GeneratePreset, GenerateSheet } from '../../components/admin/sheets'
 import { ThemeRoot } from '../../components/AppShell'
 import { SidebarIcon } from '../../components/SidebarIcon'
-import { TAGS } from '../../data/questions'
-import { fetchRuns, isActive, latestBatch } from '../../lib/adminApi'
 import { logout } from '../../lib/api'
 import { type AdminContext, errorText } from '../../lib/useAdminData'
 
@@ -21,7 +18,6 @@ const MENU = [
     title: '텍스트 면접',
     items: [
       { to: '/admin', label: '질문 현황', icon: 'M3 3.5V19a1.5 1.5 0 0 0 1.5 1.5H21M8 16v-5m5 5V4.5M18 16V8' },
-      { to: '/admin/runs', label: '질문 생성', icon: 'M5.5 9h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM6 6h12M8.5 3h7' },
       { to: '/admin/questions', label: '질문 관리', icon: 'M8 3h8l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2Zm7 0v5h5M8 12h8m-8 4h5' },
     ],
   },
@@ -33,13 +29,11 @@ const MENU = [
   },
 ]
 
-/** 관리자 화면 공통 틀: 왼쪽 메뉴(좁은 화면은 위) + 본문. 생성 창과 알림은 어느 화면에서나 쓰므로 여기에 둔다 */
+/** 관리자 화면 공통 틀: 왼쪽 메뉴(좁은 화면은 위) + 본문. 알림은 어느 화면에서나 쓰므로 여기에 둔다 */
 export default function AdminLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [collapsed, setCollapsed] = useState(false)
-  const [preset, setPreset] = useState<GeneratePreset | null>(null)
-  const [running, setRunning] = useState(false)
   const [version, setVersion] = useState(0)
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<void> } | null>(null)
   const timer = useRef(0)
@@ -61,33 +55,6 @@ export default function AdminLayout() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  // 들어올 때 진행 중인 생성이 있는지 보고, 있으면 끝날 때까지 2초마다 확인한다
-  useEffect(() => {
-    let stopped = false
-    let next = 0
-    const check = async () => {
-      const batch = await fetchRuns().then(latestBatch, () => undefined)
-      if (stopped) return
-      if (batch?.some(isActive)) {
-        setRunning(true)
-        next = window.setTimeout(check, 2000)
-      } else if (batch) {
-        setRunning(false)
-        if (running) {
-          setVersion((v) => v + 1)
-          notify(`질문 ${batch.flatMap((r) => r.tags).reduce((sum, t) => sum + t.saved, 0)}개를 만들었어요. 검토한 뒤 공개해 주세요`)
-        }
-      } else if (running) {
-        next = window.setTimeout(check, 2000)
-      }
-    }
-    void check()
-    return () => {
-      stopped = true
-      window.clearTimeout(next)
-    }
-  }, [running, notify])
-
   // 긴 화면과 짧은 화면을 오갈 때 스크롤바가 생겼다 없어지며 화면이 옆으로 밀리지 않게 자리를 늘 비워 둔다
   useLayoutEffect(() => {
     document.documentElement.style.scrollbarGutter = 'stable'
@@ -97,11 +64,7 @@ export default function AdminLayout() {
   }, [])
 
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
-  const started = useCallback(() => setRunning(true), [])
-  const context = useMemo<AdminContext>(
-    () => ({ version, refresh, running, started, notify, openGenerate: ({ job = 'BACKEND', tags = [...TAGS] } = {}) => setPreset({ jobs: [job], tags }) }),
-    [version, refresh, running, started, notify],
-  )
+  const context = useMemo<AdminContext>(() => ({ version, refresh, notify }), [version, refresh, notify])
 
   return (
     // overflow-x-clip은 sticky를 막지 않는다.
@@ -160,15 +123,6 @@ export default function AdminLayout() {
         </div>
       </main>
 
-      <GenerateSheet
-        preset={preset}
-        onClose={() => setPreset(null)}
-        onStarted={(id) => {
-          setPreset(null)
-          setRunning(true)
-          void navigate(`/admin/runs/${id}`)
-        }}
-      />
       <AnimatePresence>
         {toast && (
           <motion.p role="status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2 }} className="fixed bottom-8 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-4 rounded-xl bg-[#191f28] px-5 py-3 text-[14px] font-medium whitespace-nowrap text-white">

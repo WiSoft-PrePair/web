@@ -1,7 +1,7 @@
 import { JOBS, type JobCode } from '../components/jobs'
 import seed from '../data/adminQuestions.json'
 import { type Tag, TAGS } from '../data/questions'
-import type { AdminMember, AdminQuestion, JobStock, QuestionPage, QuestionQuery, QuestionState, RunDetail, RunItem, RunStatus, RunSummary, RunTag, SimilarQuestion, VideoSet } from './adminApi'
+import type { AdminMember, AdminQuestion, JobStock, QuestionPage, QuestionQuery, QuestionState, VideoSet } from './adminApi'
 import { QUESTION_PAGE_SIZE } from './adminApi'
 import { type TagCode, tagName } from './questionMap'
 
@@ -129,181 +129,41 @@ const TEMPLATES: Record<Tag, ((topic: string) => string)[]> = {
 // 같은 문형이 이어지지 않게 주제마다 문형을 돌려 쓴다
 const draftQuestions = (tag: Tag) => TEMPLATES[tag].flatMap((_, shift) => TOPICS[tag].map((topic, i) => TEMPLATES[tag][(i + shift) % TEMPLATES[tag].length](topic)))
 
-const toItem = (q: AdminQuestion): RunItem => ({ tag: q.tag, question: q.question, questionId: q.id, state: q.state, closest: null })
-const savedItems = (tag: Tag): RunItem[] => questions.filter((q) => q.job === 'BACKEND' && q.tag === tag).map(toItem)
-const doneTag = (tag: Tag, saved: number, duplicated = 0): RunTag => ({ tag, step: 'DONE', generated: saved + duplicated, duplicated, saved })
-const duplicateOf = (keyword: string, question: string, similarity: number): RunItem => {
-  const origin = questions.find((q) => q.tag === 'AI 활용' && q.question.includes(keyword))
-  const closest: SimilarQuestion | null = origin ? { id: origin.id, question: origin.question, similarity } : null
-  return { tag: 'AI 활용', question, questionId: null, state: null, closest }
-}
+// 목록에서 여러 직무와 상태를 볼 수 있게 둔 질문. 검토를 마친 것(reviewed)은 분류마다 첫 질문만 비공개로 둔다
+const addExamples = (job: JobCode, tags: Tag[], count: number, createdAt: string, reviewed = false) => tags.forEach((tag) => draftQuestions(tag).slice(0, count).forEach((text, i) => {
+  const question = add(job, tag, text, 'AI', createdAt)
+  if (reviewed) question.state = i === 0 ? 'HIDDEN' : 'PUBLIC'
+}))
+addExamples('FULLSTACK', ['기술 이해', '문제 해결'], 12, '2026-12-28T20:14:51+09:00')
+addExamples('DEVOPS', ['협업'], 10, '2026-12-29T14:10:52+09:00')
+addExamples('FRONTEND', ['기술 이해', '협업', 'AI 활용'], 10, '2026-12-29T18:33:02+09:00')
+addExamples('AI_ML', ['AI 활용'], 15, '2026-12-29T10:06:09+09:00', true)
+addExamples('DEVOPS', ['문제 해결'], 10, '2026-12-28T15:21:08+09:00', true)
+addExamples('SECURITY', ['기술 이해', '문제 해결'], 10, '2026-12-27T16:08:51+09:00', true)
+addExamples('AI_ML', ['기술 이해', '문제 해결'], 10, '2026-12-22T11:30:44+09:00', true)
+addExamples('FRONTEND', ['문제 해결'], 12, '2026-12-18T15:47:43+09:00', true)
+addExamples('DEVOPS', ['기술 이해', 'AI 활용'], 8, '2026-12-11T10:13:10+09:00', true)
+addExamples('FULLSTACK', ['협업', 'AI 활용'], 10, '2026-12-08T17:25:40+09:00', true)
+addExamples('SECURITY', ['협업'], 10, '2026-12-28T09:52:51+09:00', true)
+addExamples('AI_ML', ['협업'], 10, '2026-12-01T13:06:39+09:00', true)
+addExamples('SECURITY', ['AI 활용'], 10, '2026-11-27T18:41:17+09:00', true)
 
-// 검토 화면을 바로 볼 수 있게, 아직 검토하지 않은 기록을 하나 둔다
-const REVIEW_AT = '2026-12-28T20:14:51+09:00'
-const reviewItems = (['기술 이해', '문제 해결'] as Tag[]).flatMap((tag) => draftQuestions(tag).slice(0, 12).map((text) => toItem(add('FULLSTACK', tag, text, 'AI', REVIEW_AT))))
+let generating = false
 
-// 목록에서 분류 조합과 상태를 여러 가지로 볼 수 있게 둔 기록. 검토를 마친 기록(reviewed)은 분류마다 첫 질문만 비공개인 것으로 둔다
-const exampleRun = (id: string, job: JobCode, tags: Tag[], countPerTag: number, startedAt: string, finishedAt: string, { reviewed = false, failed = [] as Tag[] } = {}): Omit<RunDetail, 'batchId'> => ({
-  id,
-  job,
-  countPerTag,
-  status: failed.length === 0 ? 'DONE' : failed.length === tags.length ? 'FAILED' : 'PARTIAL',
-  tags: tags.map((tag) => (failed.includes(tag) ? { tag, step: 'FAILED', generated: 0, duplicated: 0, saved: 0 } : doneTag(tag, countPerTag))),
-  startedAt,
-  finishedAt,
-  pending: 0,
-  published: 0,
-  hidden: 0,
-  items: tags.filter((tag) => !failed.includes(tag)).flatMap((tag) => draftQuestions(tag).slice(0, countPerTag).map((text, i) => {
-    const question = add(job, tag, text, 'AI', finishedAt)
-    if (reviewed) Object.assign(question, i === 0 ? { state: 'HIDDEN' } : { state: 'PUBLIC' })
-    return toItem(question)
-  })),
-})
-
-// '생성 중' 모양을 언제나 볼 수 있게 끝나지 않는 기록을 하나 둔다. 새로 생성하는 것은 막지 않는다
-const ALWAYS_RUNNING = 'run-16'
-
-let runs: RunDetail[] = ([
-  {
-    ...exampleRun(ALWAYS_RUNNING, 'DEVOPS', ['협업'], 10, '2026-12-29T14:10:26+09:00', '2026-12-29T14:10:52+09:00'),
-    status: 'RUNNING',
-    finishedAt: null,
-    tags: [doneTag('협업', 10), { tag: 'AI 활용', step: 'GENERATING', generated: 0, duplicated: 0, saved: 0 }],
-  },
-  exampleRun('run-7', 'FRONTEND', ['기술 이해', '협업', 'AI 활용'], 10, '2026-12-29T18:32:10+09:00', '2026-12-29T18:33:02+09:00'),
-  exampleRun('run-6', 'AI_ML', ['AI 활용'], 15, '2026-12-29T10:05:44+09:00', '2026-12-29T10:06:09+09:00', { reviewed: true }),
-  {
-    id: 'run-3',
-    job: 'FULLSTACK',
-    countPerTag: 12,
-    status: 'DONE',
-    tags: [doneTag('기술 이해', 12), doneTag('문제 해결', 12)],
-    startedAt: '2026-12-28T20:14:08+09:00',
-    finishedAt: REVIEW_AT,
-    pending: 0,
-    published: 0,
-    hidden: 0,
-    items: reviewItems,
-  },
-  exampleRun('run-5', 'DEVOPS', ['문제 해결', '협업'], 10, '2026-12-28T15:20:31+09:00', '2026-12-28T15:21:08+09:00', { reviewed: true, failed: ['협업'] }),
-  exampleRun('run-4', 'SECURITY', ['협업'], 10, '2026-12-28T09:41:17+09:00', '2026-12-28T09:41:29+09:00', { failed: ['협업'] }),
-  {
-    id: 'run-2',
-    job: 'BACKEND',
-    countPerTag: 32,
-    status: 'DONE',
-    tags: [doneTag('AI 활용', 30, 2)],
-    startedAt: '2026-11-21T00:48:22+09:00',
-    finishedAt: '2026-11-21T00:49:15+09:00',
-    pending: 0,
-    published: 0,
-    hidden: 0,
-    items: [
-      duplicateOf('자동완성', '코드 자동완성 도구와 채팅형 AI 도구는 각각 어떤 작업에 쓰는 편인가요? 그렇게 나눈 이유를 말해 주세요.', 0.81),
-      duplicateOf('버전이 바뀌면', '사용하던 AI 모델이 새 버전으로 바뀌었을 때 계속 쓸지 어떻게 판단하겠습니까?', 0.78),
-      ...savedItems('AI 활용'),
-    ],
-  },
-  {
-    id: 'run-1',
-    job: 'BACKEND',
-    countPerTag: 50,
-    status: 'PARTIAL',
-    tags: [doneTag('기술 이해', 50), doneTag('문제 해결', 50), doneTag('협업', 50), { tag: 'AI 활용', step: 'FAILED', generated: 0, duplicated: 0, saved: 0 }],
-    startedAt: '2026-11-20T23:53:31+09:00',
-    finishedAt: '2026-11-20T23:56:41+09:00',
-    pending: 0,
-    published: 0,
-    hidden: 0,
-    items: [...savedItems('기술 이해'), ...savedItems('문제 해결'), ...savedItems('협업')],
-  },
-  exampleRun('run-8', 'SECURITY', ['기술 이해', '문제 해결'], 10, '2026-12-27T16:08:12+09:00', '2026-12-27T16:08:51+09:00', { reviewed: true }),
-  exampleRun('run-9', 'AI_ML', ['기술 이해', '문제 해결'], 10, '2026-12-22T11:30:05+09:00', '2026-12-22T11:30:44+09:00', { reviewed: true }),
-  exampleRun('run-10', 'FRONTEND', ['문제 해결'], 12, '2026-12-18T15:47:20+09:00', '2026-12-18T15:47:43+09:00', { reviewed: true }),
-  exampleRun('run-11', 'DEVOPS', ['기술 이해', 'AI 활용'], 8, '2026-12-11T10:12:36+09:00', '2026-12-11T10:13:10+09:00', { reviewed: true }),
-  exampleRun('run-12', 'FULLSTACK', ['협업', 'AI 활용'], 10, '2026-12-08T17:25:02+09:00', '2026-12-08T17:25:40+09:00', { reviewed: true }),
-  exampleRun('run-13', 'SECURITY', ['협업'], 10, '2026-12-28T09:52:30+09:00', '2026-12-28T09:52:51+09:00', { reviewed: true }),
-  exampleRun('run-14', 'AI_ML', ['협업'], 10, '2026-12-01T13:06:18+09:00', '2026-12-01T13:06:39+09:00', { reviewed: true }),
-  exampleRun('run-15', 'SECURITY', ['AI 활용'], 10, '2026-11-27T18:40:55+09:00', '2026-11-27T18:41:17+09:00', { reviewed: true }),
-] as Omit<RunDetail, 'batchId'>[]).map((run) => ({ ...run, batchId: run.id })).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
-
-/** 질문의 지금 문장과 상태를 기록에 반영한다 (검토한 결과가 기록에도 보인다) */
-const withQuestions = (run: RunDetail): RunDetail => {
-  const items = run.items.map((item) => (item.questionId ? toItem(find(item.questionId)) : item))
-  const count = (state: QuestionState) => items.filter((i) => i.state === state).length
-  return { ...run, items, pending: count('PENDING'), published: count('PUBLIC'), hidden: count('HIDDEN') }
-}
-
-export async function fetchRuns(): Promise<RunSummary[]> {
-  await wait(150)
-  return copy(runs.map(withQuestions).map(({ items: _items, ...summary }) => summary))
-}
-
-export async function fetchRun(id: string): Promise<RunDetail> {
-  await wait(150)
-  const run = runs.find((r) => r.id === id)
-  if (!run) throw new Error('생성 기록을 찾을 수 없어요.')
-  return copy(withQuestions(run))
-}
-
-export async function startRuns(jobs: JobCode[], tags: Tag[], countPerTag: number): Promise<RunSummary[]> {
+/** 서버처럼 시작만 알리고 뒤에서 만든다. 만드는 동안 다시 부르면 거절한다 */
+export async function generateQuestions(jobs: JobCode[], tags: Tag[], countPerTag: number): Promise<void> {
   await wait()
-  if (runs.some((r) => (r.status === 'RUNNING' || r.status === 'WAITING') && r.id !== ALWAYS_RUNNING)) throw new Error('이미 질문을 만들고 있어요. 끝난 뒤 다시 시도해 주세요.')
-  const batchId = crypto.randomUUID()
-  const started = jobs.map((job): RunDetail => ({
-    id: crypto.randomUUID(),
-    batchId,
-    job,
-    countPerTag,
-    status: 'WAITING',
-    tags: tags.map((tag) => ({ tag, step: 'WAITING', generated: 0, duplicated: 0, saved: 0 })),
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    pending: 0,
-    published: 0,
-    hidden: 0,
-    items: [],
-  }))
-  runs = [...started, ...runs]
-  void (async () => {
-    for (const run of started) await progress(run)
-  })()
-  return copy(started)
-}
-
-/** 서버의 생성 순서를 그대로 흉내 낸다: 분류마다 만들기 → 겹치는지 확인 → 저장 */
-async function progress(run: RunDetail) {
-  run.status = 'RUNNING'
-  run.startedAt = new Date().toISOString()
-  for (const row of run.tags) {
-    // 01. 만들기 | 이미 있는 질문은 최대 2개까지만 섞어 겹침을 보여 준다
-    row.step = 'GENERATING'
-    await wait(2600)
-    const origins = questions.filter((q) => q.job === run.job && q.tag === row.tag)
-    const drafts = draftQuestions(row.tag)
-    const repeated = drafts.filter((text) => origins.some((q) => q.question === text)).slice(0, 2)
-    const fresh = drafts.filter((text) => !origins.some((q) => q.question === text))
-    const texts = [...repeated, ...fresh].slice(0, run.countPerTag)
-    row.generated = texts.length
-
-    // 02. 겹치는지 확인
-    row.step = 'COMPARING'
-    await wait(1600)
-
-    // 03. 저장 | 겹치는 질문은 빼고 이유를 남긴다
-    for (const question of texts) {
-      const origin = questions.find((q) => q.job === run.job && q.tag === row.tag && q.question === question)
-      const closest = origin ? { id: origin.id, question: origin.question, similarity: 1 } : null
-      const questionId = origin ? null : add(run.job, row.tag, question, 'AI').id
-      run.items.push({ tag: row.tag, question, questionId, state: origin ? null : 'PENDING', closest })
-      if (origin) row.duplicated++
-      else row.saved++
+  if (generating) throw new Error('이미 질문을 만들고 있어요. 끝난 뒤 다시 시도해 주세요.')
+  generating = true
+  void wait(5000).then(() => {
+    for (const job of jobs) {
+      for (const tag of tags) {
+        const fresh = draftQuestions(tag).filter((text) => !questions.some((q) => q.job === job && q.question === text))
+        fresh.slice(0, countPerTag).forEach((text) => add(job, tag, text, 'AI'))
+      }
     }
-    row.step = 'DONE'
-  }
-  run.status = 'DONE' satisfies RunStatus
-  run.finishedAt = new Date().toISOString()
+    generating = false
+  })
 }
 
 /* ───────── 화상 면접 질문 세트 ───────── */

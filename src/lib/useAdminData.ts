@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
-import type { JobCode } from '../components/jobs'
-import type { Tag } from '../data/questions'
 
 /** 관리자 틀(AdminLayout)이 하위 화면에 넘기는 것 */
 export type AdminContext = {
@@ -9,10 +7,6 @@ export type AdminContext = {
   version: number
   /** 질문을 고친 뒤 부른다. 목록과 메뉴의 개수가 함께 새로워진다 */
   refresh: () => void
-  running: boolean
-  /** 새 생성을 시작한 뒤 부른다. 끝날 때까지 진행을 지켜보고, 끝나면 알린다 */
-  started: () => void
-  openGenerate: (preset?: { job?: JobCode; tags?: Tag[] }) => void
   /** undo를 주면 알림에 되돌리기 버튼이 붙고 더 오래 떠 있다 */
   notify: (text: string, undo?: () => Promise<void>) => void
 }
@@ -57,23 +51,6 @@ export function useAdminData<T>(key: string, load: () => Promise<T>) {
   }, [reload])
 
   return { data: state.data, error: state.error, loading: state.key !== key, reload }
-}
-
-/** 켜져 있는 동안 되풀이해 읽는다. 앞의 응답을 받은 뒤에 쉬었다가 다시 읽어 요청이 겹치지 않는다 */
-export function usePolling(on: boolean, load: () => Promise<void>, ms: number) {
-  useEffect(() => {
-    if (!on) return
-    let timer = 0
-    let stopped = false
-    const next = () => {
-      timer = window.setTimeout(() => void load().then(() => { if (!stopped) next() }), ms)
-    }
-    next()
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-    }
-  }, [on, load, ms])
 }
 
 /** '26.11.20 23:53'. 해가 바뀌어도 길이가 같아 표의 칸 폭이 어긋나지 않는다 */
