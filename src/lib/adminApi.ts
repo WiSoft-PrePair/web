@@ -73,4 +73,4 @@ export const MAX_SET_NAME_LENGTH = 20
 /** 추가하면 비공개로 두고, 공개해야 회원이 고를 수 있다. 질문을 고치면 음성을 다시 만들어야 해서 비공개로 바뀐다. 서버를 만들 때 지난 면접에는 그때의 질문 문장을 함께 저장해야 한다: 지금은 순서 번호로만 찾는다 */
 export type VideoSet = { setNo: number; name: string; state: 'PUBLIC' | 'HIDDEN'; createdAt: string; questions: string[] }
 
-export { createQuestion, createVideoSet, fetchAdminMembers, fetchAdminQuestion, fetchAdminQuestions, fetchRun, fetchRuns, fetchStock, fetchVideoSets, setQuestionsState, setVideoSetState, startRuns, updateQuestion, updateVideoSet } from './adminMock'
+export { createQuestion, createVideoSet, fetchAdminMembers, fetchAdminQuestion, fetchAdminQuestions, fetchRun, fetchRuns, fetchStock, fetchVideoSets, setQuestionsState, setVideoSetState, startRuns, updateVideoSet } from './adminMock'

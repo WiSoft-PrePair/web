@@ -74,8 +74,8 @@ export async function fetchAdminQuestion(id: string): Promise<AdminQuestionDetai
   return copy({ ...find(id), similar })
 }
 
-const assertUnique = (job: JobCode, text: string, exceptId?: string) => {
-  if (questions.some((q) => q.job === job && q.question === text && q.id !== exceptId)) throw new Error('같은 질문이 이미 있어요.')
+const assertUnique = (job: JobCode, text: string) => {
+  if (questions.some((q) => q.job === job && q.question === text)) throw new Error('같은 질문이 이미 있어요.')
 }
 
 const add = (job: JobCode, tag: Tag, question: string, source: AdminQuestion['source'], now = new Date().toISOString()) => {
@@ -88,12 +88,6 @@ export async function createQuestion(job: JobCode, tag: Tag, text: string): Prom
   await wait()
   assertUnique(job, text)
   return copy(add(job, tag, text, 'MANUAL'))
-}
-
-export async function updateQuestion(id: string, text: string): Promise<void> {
-  await wait()
-  assertUnique(find(id).job, text, id)
-  Object.assign(find(id), { question: text, updatedAt: new Date().toISOString() })
 }
 
 export async function setQuestionsState(ids: string[], state: QuestionState): Promise<void> {
@@ -245,7 +239,7 @@ let runs: RunDetail[] = ([
   exampleRun('run-15', 'SECURITY', ['AI 활용'], 10, '2026-11-27T18:40:55+09:00', '2026-11-27T18:41:17+09:00', { reviewed: true }),
 ] as Omit<RunDetail, 'batchId'>[]).map((run) => ({ ...run, batchId: run.id })).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
 
-/** 질문의 지금 문장과 상태를 기록에 반영한다 (검토하거나 수정한 결과가 기록에도 보인다) */
+/** 질문의 지금 문장과 상태를 기록에 반영한다 (검토한 결과가 기록에도 보인다) */
 const withQuestions = (run: RunDetail): RunDetail => {
   const items = run.items.map((item) => (item.questionId ? toItem(find(item.questionId)) : item))
   const count = (state: QuestionState) => items.filter((i) => i.state === state).length

@@ -152,7 +152,7 @@ function Results({ run, active }: { run: RunDetail; active: boolean }) {
                 </label>
               )}
               <span className="hidden whitespace-nowrap @3xl:block">{item.tag}</span>
-              {/* 읽고 판단하는 화면이라 자르지 않는다. 고치는 일은 질문 관리에서만 한다 */}
+              {/* 읽고 판단하는 화면이라 자르지 않는다 */}
               <p className="min-w-0 py-2.5 leading-6">{item.question}</p>
               {/* 좁은 화면은 질문 아래에 둔다 */}
               {!active && (

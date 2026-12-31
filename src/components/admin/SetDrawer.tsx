@@ -17,7 +17,7 @@ type Props = {
   onSave: (name: string, questions: string[]) => Promise<void>
 }
 
-/** 화상 면접 세트 상세: 이름과 질문을 바로 고친다. 질문 상세처럼 고쳤을 때만 취소·저장이 나오고, 저장하지 않고 옮기면 묻지 않고 버린다 */
+/** 화상 면접 세트 상세: 이름과 질문을 바로 고친다. 고쳤을 때만 취소·저장이 나오고, 저장하지 않고 옮기면 묻지 않고 버린다 */
 export function SetDrawer({ set, onPrev, onNext, onClose, ...rest }: Props) {
   return (
     <DetailDrawer name="세트" current={set.setNo} onPrev={onPrev} onNext={onNext} onClose={onClose}>

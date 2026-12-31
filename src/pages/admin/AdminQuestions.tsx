@@ -98,7 +98,7 @@ export default function AdminQuestions() {
     if (!loading && data && query.page > pages) change('page', pages > 1 ? String(pages) : '')
   }, [loading, data, query.page, pages, change])
 
-  // 목록에서 바꿀 때는 열어 둔 상세를 그대로 둔다. 상세에서 고치던 글이 사라지지 않게 한다
+  // 목록에서 바꿀 때는 열어 둔 상세를 그대로 둔다
   const changeState = async ({ id, state: before }: AdminQuestion, state: 'PUBLIC' | 'HIDDEN') => {
     try {
       await setQuestionsState([id], state)
@@ -221,7 +221,6 @@ export default function AdminQuestions() {
               onPrev={step(-1)}
               onNext={step(1)}
               onClose={close}
-              onSaved={() => { refresh(); notify('질문을 수정했어요') }}
               onChangeState={reviewState}
             />
           )}
