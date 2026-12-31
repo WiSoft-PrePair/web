@@ -42,7 +42,7 @@ export default function KakaoCallback() {
     const code = params.get('code')
     if (error || !code) return
     kakaoCallback(code)
-      .then((r) => (r ? setNewMember(r) : navigate('/app', { replace: true })))
+      .then((r) => (r ? setNewMember(r) : navigate('/', { replace: true })))
       .catch((err: unknown) => setError(err instanceof Error ? err.message : '카카오 로그인에 실패했어요.'))
   }, [params, navigate, error])
 
@@ -63,7 +63,7 @@ export default function KakaoCallback() {
             </Link>
           </div>
         ) : joined ? (
-          <Welcome {...joined} nickname={newMember?.prefilledData.nickname ?? ''} onStart={() => navigate('/app', { replace: true })} />
+          <Welcome {...joined} nickname={newMember?.prefilledData.nickname ?? ''} onStart={() => navigate('/', { replace: true })} />
         ) : newMember ? (
           <Settings data={newMember} onDone={setJoined} />
         ) : (

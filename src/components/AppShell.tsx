@@ -89,10 +89,10 @@ export function AppHeader({ layout = 'centered' }: { layout?: 'centered' | 'inse
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-10 border-b bg-ink transition-colors duration-200 ${scrolled ? 'border-line' : 'border-transparent'}`}
+        className={`fixed inset-x-0 top-0 ${pathname === '/' ? 'z-50' : 'z-10'} border-b bg-ink transition-colors duration-200 ${scrolled ? 'border-line' : 'border-transparent'}`}
       >
         <div className={`grid h-[100px] grid-cols-[1fr_auto] items-start sm:h-[60px] sm:grid-cols-[auto_1fr_auto] sm:items-center ${headerSpacing}`}>
-          <Link to="/app" className="col-start-1 row-start-1 flex h-[60px] items-center gap-2 justify-self-start font-['Fredoka'] text-[21px] leading-6 font-semibold text-paper">
+          <Link to="/" className="col-start-1 row-start-1 flex h-[60px] items-center gap-2 justify-self-start font-['Fredoka'] text-[21px] leading-6 font-semibold text-paper">
             <img src={logoMark} alt="" width={24} height={24} className="h-6 w-6" />
             PREPAIR
           </Link>
@@ -112,7 +112,7 @@ export function AppHeader({ layout = 'centered' }: { layout?: 'centered' | 'inse
           </nav>}
           {!member && <div className="col-start-2 row-start-1 flex h-[60px] items-center justify-self-end sm:col-start-3 sm:ml-7">
             <nav aria-label="계정" className="flex items-center gap-5 font-sans text-[13px] leading-5 font-medium tracking-[-0.01em] text-[#606b79]">
-              <Link to="/login?next=%2Fapp" className="whitespace-nowrap transition-colors hover:text-[#252d38]">
+              <Link to="/login" className="whitespace-nowrap transition-colors hover:text-[#252d38]">
                 로그인
               </Link>
               <Link to="/signup" className="whitespace-nowrap transition-colors hover:text-[#252d38]">

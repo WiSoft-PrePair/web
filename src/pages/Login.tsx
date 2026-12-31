@@ -30,7 +30,7 @@ export default function Login() {
     try {
       await login(email.trim(), password)
       const next = params.get('next')
-      navigate(next?.startsWith('/app') ? next : '/app', { replace: true })
+      navigate(next?.startsWith('/app/') ? next : '/', { replace: true })
     } catch (err) {
       // 없는 이메일(404)과 틀린 비밀번호(401)를 같은 말로: 가입 여부가 드러나지 않게
       setError(err instanceof ApiError && (err.status === 401 || err.status === 404) ? '이메일 또는 비밀번호를 다시 확인해 주세요.' : err instanceof Error ? err.message : '로그인하지 못했어요.')
@@ -56,7 +56,7 @@ export default function Login() {
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="sm:mx-auto sm:max-w-[400px] sm:[zoom:0.9]">
         {/* 로고를 누르면 메인으로 (메인은 로그인 없이 볼 수 있다) */}
         <h1 className="flex justify-center">
-          <Link to="/app" aria-label="PrePair 메인으로" className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-toss/40">
+          <Link to="/" aria-label="PrePair 메인으로" className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-toss/40">
             <BrandLogo size={34} />
           </Link>
         </h1>

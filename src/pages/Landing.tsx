@@ -1,10 +1,11 @@
 import { motion, useAnimationFrame, useMotionTemplate, useMotionValue, useReducedMotion, useScroll, useTransform } from 'motion/react'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useMember } from '../lib/api'
 import logoMark from '../assets/brand/logo-mark.webp'
-import { ThemeRoot } from '../components/AppShell'
+import { AppHeader, ThemeRoot } from '../components/AppShell'
 import { BrandLogo } from '../components/auth'
-import Header from '../components/Header'
+import { InterviewBar } from '../components/InterviewBar'
 import RevealText from '../components/RevealText'
 import { useSmoothScroll } from '../components/useSmoothScroll'
 import { TextScreen, VideoScreen } from './landing/AppScreens'
@@ -25,18 +26,41 @@ const QUESTIONS = [
 
 export default function Landing() {
   useSmoothScroll()
+  const introduction = useRef<HTMLDivElement>(null)
+  const [showBar, setShowBar] = useState(false)
+
+  useLayoutEffect(() => {
+    // 01. 소개가 다 보이면 표시 | 위로 돌아올 때 관성 스크롤이 끝나기 전에 숨긴다
+    const update = () => {
+      const hideAt = Math.min(window.innerHeight * 0.2, 180)
+      if (window.scrollY <= hideAt) {
+        setShowBar(false)
+        return
+      }
+      const bottom = introduction.current?.getBoundingClientRect().bottom
+      if (bottom !== undefined && bottom <= window.innerHeight - 140) setShowBar(true)
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
 
   return (
     // 앱과 같은 밝은 테마(흰 바탕 · 토스 파랑 · 새 로고)
     <ThemeRoot className="text-paper">
-      <Header />
+      <AppHeader layout="inset" />
       <Hero />
-      <Statement />
+      <Statement ref={introduction} />
       <HowItWorks />
       <Why />
       <QuestionMarquee />
       <Cta />
       <Footer />
+      <InterviewBar visible={showBar} />
     </ThemeRoot>
   )
 }
@@ -72,7 +96,7 @@ function Hero() {
   const fade = useTransform(scrollYProgress, [0, 0.5], [1, 0])
 
   return (
-    <section ref={ref} className="relative flex min-h-[max(min(80svh,56vw),627px)] flex-col overflow-hidden px-[var(--gutter)] pt-24 pb-10 xl:min-h-[max(min(80svh,56vw),720px)] xl:pt-[110px]">
+    <section ref={ref} className="relative flex min-h-[max(min(80svh,56vw),627px)] flex-col overflow-hidden px-[var(--gutter)] pt-32 pb-10 sm:pt-24 xl:min-h-[max(min(80svh,56vw),720px)] xl:pt-[110px]">
       <motion.div style={{ opacity: wordFade }} className="w-full">
         <motion.h1
           ref={wordRef}
@@ -100,7 +124,7 @@ function Hero() {
   )
 }
 
-function Statement() {
+function Statement({ ref }: { ref: React.Ref<HTMLDivElement> }) {
   return (
     <section className="relative z-10 flex min-h-[593px] items-start overflow-hidden px-[var(--gutter)] pt-[100px] pb-[60px] xl:min-h-[100svh] xl:items-center xl:py-[120px]">
       {/* 넓은 화면: 제목·설명·소개 글 묶음을 오로라 배경(이 구역) 세로 가운데에. 위아래 여백을 같게 둔다 */}
@@ -109,7 +133,7 @@ function Statement() {
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_560px_at_10%_10%,#eaf3ff,transparent_70%),radial-gradient(1000px_600px_at_60%_30%,#f3f0ff,transparent_70%),radial-gradient(800px_520px_at_100%_80%,#fdf3ef,transparent_70%)]"
       />
-      <div className="relative w-full">
+      <div ref={ref} className="relative w-full">
         <motion.h2
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -119,7 +143,7 @@ function Statement() {
         >
           묻고, 듣고, 짚어 주는 AI 면접 파트너
           <br className="hidden xl:block" /> 실제 면접이 익숙해질 때까지
-          <br className="hidden xl:block" /> <span className="text-toss">PrePair</span>와 함께 연습해요.
+          <br className="hidden xl:block" /> <span className="text-toss">프리페어</span>와 함께 연습해요.
         </motion.h2>
         <p className="mt-4.5 max-w-[560px] text-[16px] leading-[1.6] font-normal tracking-[-0.01em] text-soft xl:mt-5.5">
           오늘 다듬은 답 하나가
@@ -127,7 +151,7 @@ function Statement() {
           면접장에서 꺼낼 내 이야기가 돼요.
         </p>
         <div className="mt-16 flex flex-col gap-1.5 text-sm leading-[1.6] tracking-[-0.01em] text-soft break-keep xl:mt-[clamp(66px,calc(6.25vw-6px),114px)] xl:mr-[1.4vw] xl:ml-auto xl:w-fit xl:[&>p]:whitespace-nowrap xl:text-base">
-          <p>면접 준비는 대개 혼자 하게 돼요. PrePair는 그 과정을 처음부터 끝까지 함께하는 연습 상대가 되려고 해요.</p>
+          <p>면접 준비는 대개 혼자 하게 돼요. 프리페어는 그 과정을 처음부터 끝까지 함께하는 연습 상대가 되려고 해요.</p>
           <p>내 직무에 맞춘 질문을 건네고, 내가 쓴 답을 꼼꼼히 읽고, 잘한 점과 보완할 점을 문장 위에 하나씩 짚어 줘요.</p>
           <p>짚어 준 부분을 고쳐 다시 답하면 그 기록도 함께 남아서, 내 답이 어떻게 달라졌는지 한눈에 확인할 수 있어요.</p>
         </div>
@@ -253,6 +277,8 @@ function QuestionMarquee() {
 }
 
 function Cta() {
+  const member = useMember()
+
   return (
     <section className="relative z-10 flex min-h-[322px] flex-col items-center overflow-hidden bg-ink px-[var(--gutter)] pt-[100px] pb-20 text-center xl:min-h-[520px] xl:justify-center">
       <Rings />
@@ -260,7 +286,7 @@ function Cta() {
         <h2 className="text-xl leading-[1.4] font-bold tracking-tight xl:text-[33px]">면접 준비, 오늘부터 시작해 볼까요?</h2>
         <p className="mt-2 text-sm leading-[1.4] text-mute xl:text-base">관심 있는 분야의 질문을 받아 보고, 내 답변에 대한 피드백을 확인해 보세요.</p>
         <Link
-          to="/app"
+          to={member ? '/app/answer' : '/login'}
           className="mt-8 inline-flex items-center gap-1.5 rounded-full bg-toss px-7 py-3 font-['Fredoka'] text-[16px] font-semibold tracking-[0.02em] text-white transition-colors duration-300 hover:bg-toss-hover xl:mt-10 xl:text-[18px]"
         >
           START NOW
@@ -304,7 +330,7 @@ function OrbitDot() {
 
 function Footer() {
   return (
-    <footer className="relative z-10 bg-ink px-[var(--gutter)] pt-10 pb-7 xl:py-[clamp(64px,4.167vw,80px)]">
+    <footer className="relative z-10 bg-ink px-[var(--gutter)] pt-10 pb-[calc(10rem+env(safe-area-inset-bottom))] xl:pt-[clamp(64px,4.167vw,80px)]">
       <div className="flex flex-col justify-between gap-3 border-t border-line pt-8 text-xs leading-[1.4] text-mute xl:flex-row">
         <BrandLogo size={15} nudge={false} />
         <span className="flex items-center gap-4">

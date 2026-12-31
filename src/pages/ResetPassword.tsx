@@ -54,7 +54,7 @@ export default function ResetPassword() {
     try {
       await resetPassword(email.trim(), code, password)
       await login(email.trim(), password)
-      navigate('/app', { replace: true })
+      navigate('/', { replace: true })
     } catch (err) {
       // 코드가 틀렸거나 5분이 지났으면 다시 받게 한다
       if (err instanceof ApiError && err.code === 'INVALID_VERIFICATION_CODE') {

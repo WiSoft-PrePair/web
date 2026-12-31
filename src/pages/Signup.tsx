@@ -268,7 +268,7 @@ export default function Signup() {
             </AnimatePresence>
           </motion.div>
         ) : (
-          <Welcome key="welcome" nickname={nickname} job={job} onStart={() => navigate('/app', { replace: true })} />
+          <Welcome key="welcome" nickname={nickname} job={job} onStart={() => navigate('/', { replace: true })} />
         )}
       </AnimatePresence>
       </div>

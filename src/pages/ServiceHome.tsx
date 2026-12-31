@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useEffect } from 'react'
 import { AppHeader, Panel, ThemeRoot, useSoon } from '../components/AppShell'
+import { InterviewBar } from '../components/InterviewBar'
 import { ServiceHero } from '../components/ServiceHero'
 import { daysLeft, type JobPost, openPosts } from '../data/jobs'
 
@@ -82,6 +83,7 @@ export default function ServiceHome() {
         </div>
       </main>
       </Panel>
+      <InterviewBar />
       {toast}
     </ThemeRoot>
   )
