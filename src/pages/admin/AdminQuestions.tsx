@@ -7,7 +7,7 @@ import { AddCard, DecideSheet, GenerateCard } from '../../components/admin/sheet
 import { card, tableHead, tableRow } from '../../components/admin/styles'
 import { JOBS, jobTitle } from '../../components/jobs'
 import { TAGS } from '../../data/questions'
-import { type AdminQuestion, fetchAdminQuestions, QUESTION_PAGE_SIZE, type QuestionQuery, type QuestionSort, type QuestionState, setQuestionsState } from '../../lib/adminApi'
+import { type AdminQuestion, fetchAdminQuestions, MAX_KEYWORD_LENGTH, QUESTION_PAGE_SIZE, type QuestionQuery, type QuestionSort, type QuestionState, setQuestionsState } from '../../lib/adminApi'
 import { dateTime, errorText, useAdmin, useAdminData } from '../../lib/useAdminData'
 
 const STATE: Record<QuestionState, string> = { PUBLIC: '공개', HIDDEN: '비공개', PENDING: '검토 대기' }
@@ -292,6 +292,7 @@ function KeywordInput({ value, onChange }: { value: string; onChange: (word: str
         type="search"
         aria-label="질문 검색"
         placeholder="질문 검색"
+        maxLength={MAX_KEYWORD_LENGTH}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onCompositionStart={() => setComposing(true)}
