@@ -3,9 +3,7 @@ import { InterviewEmptyState } from '../components/InterviewEmptyState'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useMatch, useNavigate, useOutlet, useOutletContext } from 'react-router'
-import { PeriLetter } from '../components/PeriLetter'
 import { AppHeader, Panel, ThemeRoot } from '../components/AppShell'
-import { tossButton } from '../components/auth'
 import { BottomSheet } from '../components/BottomSheet'
 import { CoachMark } from '../components/CoachMark'
 import { FilterMenu } from '../components/ListFilters'
@@ -47,9 +45,6 @@ const TAG_DESC: Record<Tag, string> = {
   협업: '팀에서 소통하고 협업한 경험을 묻는 질문이에요.',
   'AI 활용': 'AI 활용 경험과 검증 방법을 묻는 질문이에요.',
 }
-
-/** 받은 질문 창의 글자들이 차례로 올라오는 모양 */
-const RISE = { hidden: { opacity: 0, y: 8 }, shown: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' as const } } }
 
 /** 질문 생성 메뉴에서만 쓰는 분류 이름 (다른 화면은 TAGS 이름 그대로) */
 const TAG_LABEL: Partial<Record<Tag, string>> = { 협업: '협업 경험' }
@@ -496,39 +491,35 @@ export default function AnswerList() {
         </main>
       </Panel>
 
-      {/* 받은 질문 공개: 페리가 편지 봉투에서 질문지를 꺼내 보여 준다 (perry-question-letter-final.html) */}
-      <BottomSheet open={received !== null} title="새 질문" hideTitle onClose={() => setReceived(null)}>
+      <BottomSheet open={received !== null} title="새 질문" hideTitle closeIconClassName="-translate-y-[6px]" onClose={() => setReceived(null)}>
         {received && (
-          <>
-            {/* 편지 장면(약 1초) → 0.5초부터 한마디 · 분류 칩 · 질문 · 안내 · 버튼 · 남은 횟수가 위에서부터 0.06초 간격으로 올라온다 */}
-            <div className="flex flex-col items-center text-center">
-              <PeriLetter />
-              <motion.div
-                className="w-full"
-                initial={reduceMotion ? false : 'hidden'}
-                animate="shown"
-                variants={{ hidden: {}, shown: { transition: { delayChildren: 0.5, staggerChildren: 0.06 } } }}
-              >
-                <motion.p variants={RISE} aria-hidden className="mb-4 text-[13px] text-mute">페리가 질문을 골라 왔어요.</motion.p>
-                <motion.span variants={RISE} className="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-[12px] font-semibold text-[#367de5]">{received.tag}</motion.span>
-                <motion.p variants={RISE} className="mt-3 mb-2 text-[17px] leading-[1.6] font-bold tracking-[-0.03em] text-balance text-paper">{received.question}</motion.p>
-                <motion.button
-                  variants={RISE}
-                  type="button"
-                  data-tour="answer-now"
-                  onClick={() => {
-                    setReceived(null)
-                    navigate(`/app/answer/${received.id}`)
-                  }}
-                  className={`mt-5 w-full ${tossButton}`}
-                >
-                  답변하러 가기
-                </motion.button>
-                {/* 보조 정보: 오늘 남은 횟수 (받은 뒤 다시 불러온 값). 나중에 답하려면 창 바깥이나 닫기로 */}
-                {left !== null && <motion.p variants={RISE} className="mt-3 text-[12px] text-mute">{left === 0 ? '오늘 받을 수 있는 질문을 모두 받았어요.' : `오늘 ${left}번 더 받을 수 있어요.`}</motion.p>}
-              </motion.div>
+          <div className="text-left">
+            <div className="-mt-8 flex h-7 w-fit items-center">
+              <span className="rounded-[7px] border border-[#edf0f5] bg-[linear-gradient(115deg,#edf5ff_0%,#f2efff_100%)] px-2 py-0.5 text-[12px] font-medium text-[#3182f6]">{received.tag}</span>
             </div>
-          </>
+            <p className="mt-3 text-[17px] leading-[1.55] font-semibold tracking-[-0.03em] break-keep [overflow-wrap:anywhere] text-paper">{received.question}</p>
+            <div className="mt-7 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setReceived(null)}
+                className="h-[46px] rounded-xl bg-[#f2f4f6] text-[14px] font-semibold text-[#4e5968] transition-colors hover:bg-[#e5e8eb]"
+              >
+                나중에 하기
+              </button>
+              <button
+                type="button"
+                data-tour="answer-now"
+                onClick={() => {
+                  setReceived(null)
+                  navigate(`/app/answer/${received.id}`)
+                }}
+                className="h-[46px] rounded-xl bg-toss text-[14px] font-semibold text-white transition-colors hover:bg-toss-hover"
+              >
+                답변하러 가기
+              </button>
+            </div>
+            {left !== null && <p className="mt-3 text-center text-[13px] text-[#6b7684]">{left === 0 ? '오늘 받을 수 있는 질문을 모두 받았어요.' : `오늘 ${left}번 더 받을 수 있어요.`}</p>}
+          </div>
         )}
       </BottomSheet>
 

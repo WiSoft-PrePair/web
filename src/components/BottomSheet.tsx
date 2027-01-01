@@ -9,7 +9,7 @@ const EASE = [0.22, 1, 0.36, 1] as const
  * hideTitle: 제목을 화면에서 숨기고(화면 낭독기에는 읽힘) 내용이 바로 시작한다 (내용 쪽에서 제목을 따로 꾸밀 때)
  * hideClose: 오른쪽 위 닫기(X)를 숨긴다 (확인 창처럼 내용에 '취소' 버튼이 따로 있을 때)
  */
-export function BottomSheet({ open, title, desc, hideTitle = false, hideClose = false, compact = false, onClose, children }: { open: boolean; title: string; desc?: string; hideTitle?: boolean; hideClose?: boolean; compact?: boolean; onClose: () => void; children: ReactNode }) {
+export function BottomSheet({ open, title, desc, hideTitle = false, hideClose = false, closeIconClassName = '', compact = false, onClose, children }: { open: boolean; title: string; desc?: string; hideTitle?: boolean; hideClose?: boolean; closeIconClassName?: string; compact?: boolean; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -52,7 +52,7 @@ export function BottomSheet({ open, title, desc, hideTitle = false, hideClose = 
                 aria-label="닫기"
                 className="-mt-1 -mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-mute transition-colors hover:text-paper"
               >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <svg viewBox="0 0 24 24" className={`h-5 w-5 ${closeIconClassName}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                   <path d="M6 6l12 12M18 6 6 18" />
                 </svg>
               </button>}
