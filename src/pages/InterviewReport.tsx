@@ -323,7 +323,7 @@ function CloseFailureNotice({ retrying, answerState, onRetry, failedAgain }: Clo
 function ReportFailed() {
   return (
     <section className={STATE_BOX}>
-      <h2 className="text-[15px] leading-6 font-semibold text-paper">분석 중에 문제가 생겨 리포트를 생성하지 못했어요.</h2>
+      <h2 className="text-[15px] leading-6 font-semibold text-paper">분석할 답변이 없거나 문제가 생겨 리포트를 생성하지 못했어요.</h2>
       <p className="mt-1 text-[13px] leading-6 text-mute">도움이 필요하면 문의해 주세요.</p>
       {/* TODO: 문의 창구(메일·채널)가 정해지면 연결한다 */}
       {/* 메인 화면의 '텍스트로 연습하기'와 같은 글자 링크 모양 */}
