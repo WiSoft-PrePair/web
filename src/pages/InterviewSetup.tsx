@@ -459,8 +459,8 @@ function LiveInterview({ memberId }: { memberId: string }) {
         <span className="absolute bottom-2 left-2 rounded bg-black/40 px-1.5 py-0.5 text-[11px] text-white">나</span>
       </div>
 
-      {/* 가운데: AI 면접관 원 + 상태 (나중에 페리 자리). 카드와 한 묶음으로 보이게 카드 쪽(아래)에 붙인다 */}
-      <main className="flex min-h-0 flex-1 items-end justify-center px-6 pb-[174px] max-md:pb-16">
+      {/* 시작 전에는 스피커 중심을 화면 중앙에 맞추고, 높이가 부족하면 카드 위에 여백을 남긴다. */}
+      <main className={`flex min-h-0 flex-1 items-end justify-center px-6 ${started ? 'pb-[174px] max-md:pb-16' : 'mb-auto max-h-[calc(50svh+5rem)] pb-6'}`}>
         <div className="flex flex-col items-center">
           <div className={`relative grid place-items-center ${started ? 'size-36' : 'size-28'}`}>
             <motion.span
