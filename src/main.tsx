@@ -26,8 +26,8 @@ const page = (load: () => Promise<{ default: ComponentType }>, title?: string) =
 }
 
 /**
- * 관리자 화면: 아직 예시 데이터로 동작하고 관리자 권한도 없어 개발 서버에서만 연다.
- * 서버 API와 권한이 생기면 권한 확인을 붙이고 이 조건을 뺀다.
+ * 관리자 화면: 아직 관리자 권한이 없어 개발 서버에서만 연다.
+ * 권한이 생기면 권한 확인을 붙이고 이 조건을 뺀다.
  */
 const adminRoutes = import.meta.env.DEV
   ? [
@@ -36,7 +36,7 @@ const adminRoutes = import.meta.env.DEV
         lazy: page(() => import('./pages/admin/AdminLayout'), '관리자 | PrePair'),
         children: [
           { index: true, lazy: page(() => import('./pages/admin/AdminStock')) },
-          { path: 'members', lazy: page(() => import('./pages/admin/AdminMembers')) },
+          // 회원 목록 API가 생기면 members(AdminMembers)를 다시 연결하고 메뉴의 soon을 뺀다
           { path: 'questions', lazy: page(() => import('./pages/admin/AdminQuestions')) },
         ],
       },

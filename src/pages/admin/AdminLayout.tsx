@@ -7,11 +7,14 @@ import { SidebarIcon } from '../../components/SidebarIcon'
 import { logout } from '../../lib/api'
 import { type AdminContext, errorText } from '../../lib/useAdminData'
 
-const MENU = [
+type MenuItem = { to: string; label: string; icon: string; soon?: boolean }
+
+// soon: 아직 열지 않은 메뉴. 누르면 이동하지 않고 준비 중이라고 알린다
+const MENU: { title: string; items: MenuItem[] }[] = [
   {
     title: '회원',
     items: [
-      { to: '/admin/members', label: '회원 현황', icon: 'M14.5 20v-1.5A4.5 4.5 0 0 0 10 14H7a4.5 4.5 0 0 0-4.5 4.5V20M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM16 4.4a3.5 3.5 0 0 1 0 6.2M17.5 14.2a4.5 4.5 0 0 1 4 4.5V20' },
+      { to: '/admin/members', label: '회원 현황', soon: true, icon: 'M14.5 20v-1.5A4.5 4.5 0 0 0 10 14H7a4.5 4.5 0 0 0-4.5 4.5V20M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM16 4.4a3.5 3.5 0 0 1 0 6.2M17.5 14.2a4.5 4.5 0 0 1 4 4.5V20' },
     ],
   },
   {
@@ -84,17 +87,20 @@ export default function AdminLayout() {
               <div className="mb-[3px] hidden px-[10px] text-[12px] leading-[18px] font-medium text-mute lg:block">
                 {group.title}
               </div>
-              {group.items.map((m) => (
-                <NavLink
-                  key={m.to}
-                  to={m.to}
-                  end={m.to === '/admin'}
-                  className={({ isActive }) => `flex h-10 items-center gap-[10px] text-[14px] whitespace-nowrap transition-colors lg:h-[36px] lg:rounded-[7px] lg:px-[10px] ${isActive ? 'font-medium text-paper lg:bg-[#e7e9ed]' : 'font-medium text-soft hover:text-paper'}`}
-                >
-                  <svg viewBox="0 0 24 24" className="hidden size-[17px] shrink-0 lg:block" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={m.icon} /></svg>
-                  {m.label}
-                </NavLink>
-              ))}
+              {group.items.map((m) => {
+                const look = 'flex h-10 items-center gap-[10px] text-[14px] font-medium whitespace-nowrap transition-colors lg:h-[36px] lg:rounded-[7px] lg:px-[10px]'
+                const content = (
+                  <>
+                    <svg viewBox="0 0 24 24" className="hidden size-[17px] shrink-0 lg:block" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={m.icon} /></svg>
+                    {m.label}
+                  </>
+                )
+                return m.soon ? (
+                  <button key={m.to} type="button" onClick={() => notify(`${m.label}, 준비 중이에요`)} className={`${look} text-soft hover:text-paper`}>{content}</button>
+                ) : (
+                  <NavLink key={m.to} to={m.to} end={m.to === '/admin'} className={({ isActive }) => `${look} ${isActive ? 'text-paper lg:bg-[#e7e9ed]' : 'text-soft hover:text-paper'}`}>{content}</NavLink>
+                )
+              })}
             </div>
           ))}
         </nav>
