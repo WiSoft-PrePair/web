@@ -139,11 +139,11 @@ function Statement({ ref }: { ref: React.Ref<HTMLDivElement> }) {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-10%' }}
           transition={{ duration: 0.9, ease: EASE }}
-          className="text-[26px] leading-[1.35] font-bold tracking-tight break-keep xl:text-[3vw]"
+          className="text-[27px] leading-[1.35] font-bold tracking-tight break-keep xl:text-[3.15vw]"
         >
-          묻고, 듣고, 짚어 주는 AI 면접 파트너
-          <br className="hidden xl:block" /> 실제 면접이 익숙해질 때까지
-          <br className="hidden xl:block" /> <span className="text-toss">프리페어</span>와 함께 연습해요.
+          <span className="text-[#9ca8b5]">묻고, 듣고, 짚어 주는</span> AI 면접 파트너
+          <br className="hidden xl:block" /> 실제 면접<span className="text-[#9ca8b5]">이 익숙해질 때까지</span>
+          <br className="hidden xl:block" /> <span className="text-toss">프리페어</span><span className="text-[#9ca8b5]">와 함께</span> 연습해요.
         </motion.h2>
         <p className="mt-4.5 max-w-[560px] text-[16px] leading-[1.6] font-normal tracking-[-0.01em] text-soft xl:mt-5.5">
           오늘 다듬은 답 하나가
