@@ -33,7 +33,7 @@ export default function InterviewStart() {
             setPreparing(false)
             setCollapsed((value) => !value)
           }}
-          className={`fixed top-[76px] left-14 z-[6] hidden h-8 w-8 place-items-center rounded-lg text-mute transition-[translate,color] duration-300 hover:text-paper focus-visible:outline-2 focus-visible:outline-toss motion-reduce:transition-none sm:grid ${collapsed ? 'translate-x-[10px]' : 'translate-x-[132px] lg:translate-x-[196px]'}`}
+          className={`z-[6] hidden h-8 w-8 place-items-center rounded-lg text-mute transition-[translate,color] duration-300 hover:text-paper focus-visible:outline-2 focus-visible:outline-toss motion-reduce:transition-none sm:grid ${collapsed ? 'absolute top-[24px] left-[calc(3.5rem-12px)] translate-x-[10px] xl:left-[calc(3.5rem-36px)]' : 'fixed top-[76px] left-14 translate-x-[132px] lg:translate-x-[196px]'}`}
         >
           <SidebarIcon />
         </button>
