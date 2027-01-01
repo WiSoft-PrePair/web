@@ -177,7 +177,7 @@ function HowItWorks() {
       <div className="mt-12 space-y-20 xl:mt-[clamp(72px,6.25vw,120px)] xl:space-y-[120px]">
         {[
           { label: '텍스트 면접', title: '내 직무에 맞는\n질문에 답해 보세요.', desc: '혼자서는 알기 어려웠던 내 답변의 빈틈,\nAI 면접 파트너가 바로 찾아 드려요.', Screen: TextScreen },
-          { title: '화상 면접', desc: '카메라 앞에서 실전처럼 답하고,\n내 답변과 전달력에 대한 피드백을 확인해요.', Screen: VideoScreen },
+          { label: '화상 면접', title: '실제 면접처럼\n말로 답해 보세요.', desc: '말 속도와 시선, 나도 몰랐던 말버릇까지\nAI 면접 파트너가 함께 살펴봐 드려요.', Screen: VideoScreen },
         ].map(({ label, title, desc, Screen }, index) => (
           <div key={title} className={`flex flex-col gap-8 lg:items-stretch lg:gap-[3%] ${index === 1 ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
             <motion.div
@@ -185,14 +185,14 @@ function HowItWorks() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-10%' }}
               transition={{ duration: reduce ? 0 : 0.9, ease: EASE }}
-              className={`order-2 w-full lg:order-none ${index === 0 ? 'lg:w-[65%]' : 'lg:w-[54%]'}`}
+              className="order-2 w-full lg:order-none lg:w-[65%]"
             >
               <Screen />
             </motion.div>
-            <div className={`flex flex-col justify-center ${index === 1 ? 'lg:w-[40%] lg:items-end lg:text-right' : 'lg:w-[32%]'}`}>
-              {label && <p className="mb-2.5 text-[14px] font-semibold tracking-[-0.01em] text-toss xl:mb-3.5 xl:text-[16px]">{label}</p>}
-              <h3 className={`font-bold whitespace-pre-line ${label ? 'text-[28px] leading-[1.3] tracking-[-0.035em] xl:text-[38px]' : 'text-[22px] leading-[1.35] tracking-[-0.02em] xl:text-[30px]'}`}>{title}</h3>
-              <p className={`max-w-[420px] text-[15px] whitespace-pre-line text-balance break-keep text-mute xl:text-[17px] ${label ? 'mt-3.5 leading-[1.6] font-medium tracking-[-0.015em] xl:mt-5' : 'mt-2.5 leading-[1.65]'}`}>{desc}</p>
+            <div className="flex flex-col justify-center lg:w-[32%]">
+              <p className="mb-2.5 text-[14px] font-semibold tracking-[-0.01em] text-toss xl:mb-3.5 xl:text-[16px]">{label}</p>
+              <h3 className="text-[28px] leading-[1.3] font-bold tracking-[-0.035em] whitespace-pre-line xl:text-[38px]">{title}</h3>
+              <p className="mt-3.5 max-w-[420px] text-[15px] leading-[1.6] tracking-[-0.015em] whitespace-pre-line text-balance break-keep text-mute xl:mt-5 xl:text-[17px]">{desc}</p>
             </div>
           </div>
         ))}
