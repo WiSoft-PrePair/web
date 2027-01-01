@@ -1,9 +1,9 @@
 import { motion } from 'motion/react'
 import { type ReactNode, useEffect, useRef } from 'react'
 
-/** 화면 오른쪽에서 밀려 들어오고 나가는 상세 틀. 나가는 움직임은 쓰는 쪽에서 AnimatePresence로 감싸야 보인다. 뒤 목록과 메뉴를 그대로 누를 수 있다. 질문 관리와 세트 관리가 함께 쓴다 */
+/** 화면 오른쪽에서 밀려 들어오고 나가는 상세 틀. 나가는 움직임은 쓰는 쪽에서 AnimatePresence로 감싸야 보인다. 뒤 목록과 메뉴를 그대로 누를 수 있다. */
 export function DetailDrawer({ name, current, onPrev, onNext, onClose, children }: {
-  /** '질문', '세트' */
+  /** 무엇의 상세인지. 예: '질문' */
   name: string
   /** 지금 보는 것. 바뀌면 목록의 그 줄이 보이게 한다 */
   current: string | number

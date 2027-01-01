@@ -38,7 +38,6 @@ const adminRoutes = import.meta.env.DEV
           { index: true, lazy: page(() => import('./pages/admin/AdminStock')) },
           { path: 'members', lazy: page(() => import('./pages/admin/AdminMembers')) },
           { path: 'questions', lazy: page(() => import('./pages/admin/AdminQuestions')) },
-          { path: 'video-sets', lazy: page(() => import('./pages/admin/AdminVideoSets')) },
         ],
       },
     ]

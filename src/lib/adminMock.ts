@@ -1,7 +1,7 @@
 import { JOBS, type JobCode } from '../components/jobs'
 import seed from '../data/adminQuestions.json'
 import { type Tag, TAGS } from '../data/questions'
-import type { AdminMember, AdminQuestion, JobStock, QuestionPage, QuestionQuery, QuestionState, VideoSet } from './adminApi'
+import type { AdminMember, AdminQuestion, JobStock, QuestionPage, QuestionQuery, QuestionState } from './adminApi'
 import { QUESTION_PAGE_SIZE } from './adminApi'
 import { type TagCode, tagName } from './questionMap'
 
@@ -164,63 +164,4 @@ export async function generateQuestions(jobs: JobCode[], tags: Tag[], countPerTa
     }
     generating = false
   })
-}
-
-/* ───────── 화상 면접 질문 세트 ───────── */
-
-const videoSet = (setNo: number, name: string, questions: string[]): VideoSet => ({ setNo, name, state: 'PUBLIC', createdAt: '2026-12-06T18:10:00+09:00', questions })
-// 실제 DB에 들어 있는 세 세트와 같은 내용
-let videoSets: VideoSet[] = [
-  videoSet(3, 'AI 활용', [
-    '개발할 때 AI를 어떻게 활용하고 있나요?',
-    '최근에 AI를 활용해 해결한 작업 하나를 골라, 어떤 순서로 진행했는지 설명해 주세요.',
-    'AI에게 맡기는 일과 직접 하는 일은 어떤 기준으로 나누나요?',
-    '최근에 관심 있게 본 AI 이슈는 무엇인가요?',
-    'AI가 발전하면서 개발자의 역할은 어떻게 바뀔 거라고 생각하나요?',
-  ]),
-  videoSet(2, '프로젝트', [
-    '지금까지 진행한 프로젝트 중 하나를 골라, 어떤 구조로 만들었는지 설명해 주세요.',
-    '그 구조로 설계했을 때, 가장 중요하게 고려한 점은 무엇인가요?',
-    '서비스 규모가 커진다면, 지금 구조에서 가장 먼저 한계가 올 부분은 어디인가요? 그 부분은 어떻게 개선할 수 있을까요?',
-    '개발하면서 처음 예상과 달랐던 부분이 있었나요? 그때 어떻게 대응했는지 말씀해 주세요.',
-    '이 프로젝트를 다시 만든다면 가장 먼저 바꾸고 싶은 부분은 무엇인가요?',
-  ]),
-  videoSet(1, '공통', [
-    '간단하게 자기소개 부탁드립니다.',
-    '최근 진행한 프로젝트의 전체 구조를 설명하고, 그중 본인이 담당한 부분을 말씀해 주세요.',
-    '개발하면서 가장 어려웠던 문제는 무엇이었고, 어떻게 해결했나요?',
-    '팀원과 의견이 달랐던 경험이 있나요? 그때 어떻게 조율했는지 말씀해 주세요.',
-    '평소 개발할 때 AI를 어떻게 활용하고 있나요?',
-  ]),
-]
-
-export async function fetchVideoSets(): Promise<VideoSet[]> {
-  await wait(150)
-  return copy(videoSets)
-}
-
-export async function createVideoSet(name: string, texts: string[]): Promise<number> {
-  // 서버는 질문 음성까지 만드느라 오래 걸린다. 기다리는 모양을 볼 수 있게 늦춘다
-  await wait(1200)
-  if (videoSets.some((s) => s.name === name)) throw new Error('같은 이름의 세트가 이미 있어요.')
-  const created: VideoSet = { setNo: Math.max(...videoSets.map((s) => s.setNo)) + 1, name, state: 'HIDDEN', createdAt: new Date().toISOString(), questions: texts }
-  videoSets = [created, ...videoSets]
-  return created.setNo
-}
-
-/** 질문이 하나라도 바뀌면 비공개로 바뀐다. 이름만 고치면 상태는 그대로다 */
-export async function updateVideoSet(setNo: number, name: string, texts: string[]): Promise<void> {
-  await wait()
-  const found = videoSets.find((s) => s.setNo === setNo)
-  if (!found) throw new Error('세트를 찾을 수 없어요.')
-  if (videoSets.some((s) => s.setNo !== setNo && s.name === name)) throw new Error('같은 이름의 세트가 이미 있어요.')
-  if (texts.some((text, i) => text !== found.questions[i])) found.state = 'HIDDEN'
-  Object.assign(found, { name, questions: texts })
-}
-
-export async function setVideoSetState(setNo: number, state: 'PUBLIC' | 'HIDDEN'): Promise<void> {
-  await wait()
-  const found = videoSets.find((s) => s.setNo === setNo)
-  if (!found) throw new Error('세트를 찾을 수 없어요.')
-  found.state = state
 }

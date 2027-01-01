@@ -115,15 +115,15 @@ export const StatePill = ({ state }: { state: QuestionState }) => (
 )
 
 /** 누르면 목록이 열리고, 고르면 바로 바뀌는 상태 알약. 검토 대기로는 되돌리지 못한다 */
-export function StateSelect({ state, label, title, disabled = false, onChange }: { state: QuestionState; label: string; title?: string; disabled?: boolean; onChange: (state: 'PUBLIC' | 'HIDDEN') => Promise<unknown> }) {
+export function StateSelect({ state, label, onChange }: { state: QuestionState; label: string; onChange: (state: 'PUBLIC' | 'HIDDEN') => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   return (
-    <span title={title} className="relative z-10 inline-flex justify-self-center rounded-full transition-[filter] has-enabled:hover:brightness-95 has-focus-visible:ring-[3px] has-focus-visible:ring-[#343a43]/15">
+    <span className="relative z-10 inline-flex justify-self-center rounded-full transition-[filter] has-enabled:hover:brightness-95 has-focus-visible:ring-[3px] has-focus-visible:ring-[#343a43]/15">
       <StatePill state={state} />
       <select
         aria-label={label}
         value={state}
-        disabled={disabled || busy}
+        disabled={busy}
         onChange={(e) => {
           setBusy(true)
           void onChange(e.target.value as 'PUBLIC' | 'HIDDEN').finally(() => setBusy(false))

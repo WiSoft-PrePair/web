@@ -39,8 +39,3 @@ export const tableRow = 'border-b border-dashed border-[#e9edf2] text-[13px] tex
 export const tableLine = 'self-stretch border-l border-[#e9edf2]'
 export const emptyText = 'text-[#8b95a1]'
 export const pill = 'inline-flex h-7 items-center rounded-full border border-transparent px-3 text-[12px] font-medium whitespace-nowrap'
-
-// 표 위에 놓는 작은 버튼. 파란색은 상태 표시에만 쓰고 버튼은 무채색으로 둔다
-export const toolButton = 'inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-export const toolButtonDark = 'border-[#252b36] bg-[#252b36] text-white enabled:hover:bg-[#3a414e]'
-export const toolButtonLight = 'border-[#d5dae1] bg-card text-soft enabled:hover:bg-[#f3f4f6]'

@@ -1,11 +1,9 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { type Tag, TAGS } from '../../data/questions'
-import { createQuestion, createVideoSet, generateQuestions, MAX_QUESTION_LENGTH, MAX_SET_NAME_LENGTH, VIDEO_SET_SIZE } from '../../lib/adminApi'
+import { createQuestion, generateQuestions, MAX_QUESTION_LENGTH } from '../../lib/adminApi'
 import { errorText } from '../../lib/useAdminData'
 import { JOBS, type JobCode } from '../jobs'
-import { focusNextField, oneLine } from './fields'
 import { Checkbox } from './parts'
-import { QuestionFields } from './QuestionFields'
 import { focusGlow } from './styles'
 
 // 무채색 입력 창 모양. 입력칸은 높이 40px, 모서리 8px로 통일하고 검은색은 실행 버튼에만 쓴다
@@ -199,61 +197,5 @@ export function DecideSheet({ count, state, onClose, onDecide }: { count: number
     <FormDialog title={`질문 ${count}개 ${label}`} submit={label} onClose={onClose} action={onDecide}>
       <p className="text-[13px] text-soft">{state === 'PUBLIC' ? '공개하면 바로 회원에게 배정될 수 있어요.' : '비공개로 바꾸면 회원에게 배정되지 않아요.'}</p>
     </FormDialog>
-  )
-}
-
-/** 화상 면접 질문 세트를 직접 써서 추가한다. 이름과 질문을 모두 써야 추가된다. 고치는 일은 아래 목록에서 한다 */
-export function AddSetCard({ onAdded, className = '' }: { onAdded: () => Promise<void>; className?: string }) {
-  const [name, setName] = useState('')
-  const [texts, setTexts] = useState<string[]>(() => Array(VIDEO_SET_SIZE).fill(''))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const questions = texts.map(oneLine)
-  const valid = !!name.trim() && questions.every(Boolean)
-  const onSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy || !valid) return
-    setBusy(true)
-    setError('')
-    try {
-      // 아래 표에 새 세트가 나타날 때까지 원을 돌리고, 그때 입력을 비운다
-      await createVideoSet(name.trim(), questions)
-      await onAdded()
-      setName('')
-      setTexts(Array(VIDEO_SET_SIZE).fill(''))
-    } catch (err) {
-      setError(errorText(err))
-    }
-    setBusy(false)
-  }
-  // 세트 상세와 같은 상자를 쓴다. 넓은 화면은 이름표를 왼쪽에 두고, 상자 안의 글자를 아래 표의 질문 칸과 같은 선에서 시작한다(-13px)
-  const row = 'md:grid md:grid-cols-[132px_minmax(0,1fr)] md:gap-x-5'
-  const rowName = 'mb-2 block pl-1 text-[13px] font-medium text-paper md:mb-0 md:pt-[9px] md:pl-0 md:leading-[1.65]'
-  return (
-    <form aria-label="세트 추가" onSubmit={onSubmit} className={`p-5 sm:px-6 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:gap-x-6 md:py-6 ${className}`}>
-      {/* 넓은 화면은 버튼을 질문 상자 옆에, 좁은 화면은 아래에 둔다 */}
-      <div className="min-w-0">
-        <label className={`mb-5 block md:mb-3 ${row}`}>
-          <span className={rowName}>세트 이름</span>
-          <span className="group relative block md:-ml-[13px]">
-            <input readOnly={busy} placeholder="예: 프로젝트" spellCheck={false} maxLength={MAX_SET_NAME_LENGTH} value={name} onKeyDown={focusNextField} onChange={(e) => { setName(e.target.value); setError('') }} className={`block w-full rounded-lg border border-[#e1e4e8] bg-card py-2 pr-16 pl-3 text-[13px] leading-[1.65] text-paper placeholder:text-[#8b95a1] ${focusGlow}`} />
-            <span aria-hidden className="absolute top-[9px] right-3 hidden text-[12px] leading-[1.65] text-mute tabular-nums group-focus-within:block">{name.length}/{MAX_SET_NAME_LENGTH}</span>
-          </span>
-        </label>
-        <div role="group" aria-label="질문" className={row}>
-          <span className={`${rowName} md:translate-y-px`}>질문</span>
-          <QuestionFields texts={texts} readOnly={busy} placeholder="예: 간단하게 자기소개 부탁드립니다." counter onChange={setTexts} className="md:-ml-[13px]" />
-        </div>
-      </div>
-      {/* 넓은 화면은 버튼 다음 줄에 두어, 오류가 떠도 버튼이 움직이지 않는다 */}
-      {error && <p role="alert" className="mt-2 text-[13px] text-[#c92a38] md:order-last md:col-span-2 md:pl-[calc(132px+1.25rem)]">{error}</p>}
-      <div className="mt-5 flex justify-end md:mt-0">
-        <button type="submit" aria-label={busy ? '추가 중' : undefined} disabled={busy || !valid} className={`${formButton} relative border-transparent bg-[#252b36] text-white enabled:hover:bg-[#3a414e] ${busy ? '' : 'disabled:opacity-50'}`}>
-          {/* 글자 자리를 남겨 두어 원이 돌 때도 버튼 폭이 그대로다 */}
-          <span className={busy ? 'invisible' : ''}>추가</span>
-          {busy && <span aria-hidden className="absolute inset-0 m-auto size-4 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />}
-        </button>
-      </div>
-    </form>
   )
 }
